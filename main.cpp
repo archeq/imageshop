@@ -9,11 +9,9 @@ struct PnmImage {
     std::string magicNumber;
 
     unsigned int width;
-
     unsigned int height;
 
     // Maxval
-
     unsigned int maxColorValue;
 
     // pixel buffer
