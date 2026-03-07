@@ -8,11 +8,11 @@
 struct PnmImage {
     std::string magicNumber;
 
-    unsigned int width;
-    unsigned int height;
+    unsigned int width = 0;
+    unsigned int height = 0;
 
     // Maxval
-    unsigned int maxColorValue;
+    unsigned int maxColorValue = 0;
 
     // pixel buffer
     std::vector<unsigned char> pixels;
@@ -23,7 +23,7 @@ PnmImage readPnm(const std::string& filename) {
     PnmImage img;
 
     // creating input file stream
-    std::fstream file(filename);
+    std::ifstream file(filename);
 
     // check if file opened successfully
     if ( !file.is_open() ) {
