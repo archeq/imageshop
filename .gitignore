@@ -1,0 +1,118 @@
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+
+# ---------- Build directories ----------
+cmake-build-*/
+build/
+out/
+Release/
+Debug/
+MinSizeRel/
+RelWithDebInfo/
+
+# ---------- CMake generated ----------
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+CMakeLists.txt.user
+CMakeUserPresets.json
+
+# ---------- Qt specific ----------
+# Generated MOC/UIC/RCC files
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*.moc
+*_autogen/
+
+# Qt Creator
+*.pro.user
+*.pro.user.*
+*.qbs.user
+*.qbs.user.*
+*.qmlc
+*.jsc
+
+# Qt Resource binary
+*.rcc
+
+# ---------- Dependencies ----------
+/dependencies/assimp/
+dependencies/
+
+# ---------- JetBrains / CLion ----------
+.idea/
+cmake-build-*/
+
+# ---------- Visual Studio ----------
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+*.suo
+*.user
+*.userosscache
+*.sdf
+*.opensdf
+*.opendb
+*.VC.db
+*.VC.opendb
+.vs/
+x64/
+x86/
+ipch/
+
+# ---------- OS generated ----------
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+.directory
+
+# ---------- Miscellaneous ----------
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*.orig
