@@ -10,7 +10,6 @@ struct PnmImage {
 
     unsigned int width;
 
-
     unsigned int height;
 
     // Maxval
