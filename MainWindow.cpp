@@ -8,41 +8,44 @@
 #include <QDebug>
 #include <QFileDialog>
 #include "PnmImage.h"
+#include <QMenu>
+#include <QMenuBar>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
+    // Window setup
     this->setWindowTitle("ImageShop");
     this->resize(800, 600);
+
+    // Actions
+    openAction = new QAction("Open", this);
+
+    // Menu setup
+    QMenu *fileMenu = this->menuBar()->addMenu("File");
+    fileMenu->addAction(openAction);
+    // TODO: fileMenu->addAction(saveAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
     this->setCentralWidget(centralWidget);
-
-    // creating a vertical layout manager to arrange child widgets in a vertical column
     auto *layout = new QVBoxLayout(centralWidget);
+    // ^ creating a vertical layout manager to arrange child widgets in a vertical column
 
-    // creating our button and label widgets
-    // and setting their parent to the central widget
-    loadButton = new QPushButton("Load image", this);
-    imageLabel = new QLabel("Your image will appear here", this);
+    // Widgets
+    imageLabel = new QLabel("Your image will appear here", this); // setting their parent to the central widget
+    imageLabel->setAlignment(Qt::AlignCenter); // set alignment of the label to center
+    layout->addWidget(imageLabel); // adding label to the layout
+    // which will manage its positioning within the central widget
 
-    // set alignment of the label to center
-    imageLabel->setAlignment(Qt::AlignCenter);
-
-    // adding the button and label to the layout
-    // which will manage their positioning within the central widget
-    layout->addWidget(loadButton);
-    layout->addWidget(imageLabel);
-
-
-    connect(loadButton, &QPushButton::clicked, this, &MainWindow::onLoadButtonClicked);
+    // Signals and slots
+    connect(openAction, &QAction::triggered, this, &MainWindow::onLoadButtonClicked);
 }
 
 void MainWindow::onLoadButtonClicked() {
     // opening a file dialog to let the user select an image file
     QString fileName = QFileDialog::getOpenFileName(
-        this,                                                      // our main window as the parent of the dialog
-        "Choose a file",                                        // window title
-        "../images",                                                     // default directory (empty string means current working directory)
+        this, // our main window as the parent of the dialog
+        "Choose a file", // window title
+        "../images", // default directory (empty string means current working directory)
         "PNM Images (*.pnm *.ppm *.pgm *.pbm);;All files (*.*)" // extension filters
     );
 
@@ -60,4 +63,26 @@ void MainWindow::onLoadButtonClicked() {
 
     // reading the selected image file using readPnm function
     PnmImage myImage = readPnm(stdFilePath);
+
+    // check if the image was loaded successfully
+    // (pixels vector is not empty)
+    if (myImage.pixels.empty()) {
+        qDebug() << "Error: No pixels found.";
+        return;
+    }
+
+    // create QImage from the pixel data in myImage
+    QImage qtImage(
+        myImage.pixels.data(), // get vector data pointer
+        myImage.width, // set the width
+        myImage.height, // set the height
+        QImage::Format_RGB888 // specify the format of the pixel data (3 bytes per pixel for RGB
+    );
+
+    // put the QImage into the QLabel to display it
+    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+
+    // set the label to scale the pixmap to fit the label's size
+    // looks not good, TODO
+    // imageLabel->setScaledContents(true);
 }

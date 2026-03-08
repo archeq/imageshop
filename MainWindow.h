@@ -24,6 +24,6 @@ private slots: // configure slots
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
-    QPushButton* loadButton;
     QLabel* imageLabel;
+    QAction * openAction;
 };
