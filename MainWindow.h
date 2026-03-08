@@ -10,6 +10,9 @@
 
 #include "PnmImage.h"
 
+
+class QScrollArea;
+
 // inheriting from QMainWindow, which is the base class for all main application windows in Qt
 class MainWindow : public QMainWindow {
     // macro required for all classes that define signals and slots in Qt
@@ -32,10 +35,10 @@ private:
     // (pointers)
     QAction *openAction;
     QAction *saveAction;
+    QAction *scaleAction;
+    QLabel *imageLabel;
+
+    QScrollArea *scrollArea;
 
     PnmImage currentImage;
-
-    QAction *scaleAction;
-
-    QLabel *imageLabel;
 };

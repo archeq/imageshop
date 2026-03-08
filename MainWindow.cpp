@@ -9,6 +9,7 @@
 #include <QFileDialog>
 #include "PnmImage.h"
 #include <QMenuBar>
+#include <QScrollArea>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
@@ -42,8 +43,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Widgets
     imageLabel = new QLabel("Your image will appear here", this); // setting their parent to the central widget
     imageLabel->setAlignment(Qt::AlignCenter); // set alignment of the label to center
-    layout->addWidget(imageLabel); // adding label to the layout
-    // which will manage its positioning within the central widget
+
+    scrollArea = new QScrollArea(this);
+    scrollArea->setWidget(imageLabel); // put the image label inside the scroll area
+    scrollArea->setAlignment(Qt::AlignCenter);
+    // ^ center the image within the scroll area when it's smaller than the scroll area
+    // add the scroll area (which contains the image label) to the main layout
+    layout->addWidget(scrollArea);
 
     // Signals and slots
     connect(openAction, &QAction::triggered, this, &MainWindow::onLoadButtonClicked);
@@ -99,12 +105,28 @@ void MainWindow::onLoadButtonClicked() {
 
     // put the QImage into the QLabel to display it
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    // setPixmap() will automatically scale the image to fit the label if scaledContents is true,
+    // but since we want to control that with the scaleAction, we will set scaledContents in the onScaleToggled slot
+    if (!scaleAction->isChecked()) {
+        imageLabel->adjustSize();
+    }
 }
 
 void MainWindow::onScaleToggled(const bool checked) const {
     // set the QLabel's scaledContents property
     // based on the checked state of the action
     imageLabel->setScaledContents(checked);
+    // if true, the pixmap will be scaled to fit the label's size;
+    // if false, it will be displayed at its original size
+    scrollArea->setWidgetResizable(checked);
+    // if true, the scroll area will resize the image label to fit the scroll area;
+    // if false, the image label will keep its original size and scroll bars
+    // will appear if the image is larger than the scroll area
+
+    if (!checked) {
+        // if scaling is turned off, we need to adjust the size of the QLabel to fit the image
+        imageLabel->adjustSize();
+    }
 }
 
 void MainWindow::onSaveButtonClicked() {
