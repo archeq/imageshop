@@ -115,12 +115,22 @@ void MainWindow::onSaveButtonClicked() {
         return;
     }
 
+    // set the default file extension based on the magic number of the current image
+    QString defaultExtension = ".ppm"; // colored by default
+    if (currentImage.magicNumber == "P1" || currentImage.magicNumber == "P4") {
+        defaultExtension = ".pbm";
+    } else if (currentImage.magicNumber == "P2" || currentImage.magicNumber == "P5") {
+        defaultExtension = ".pgm";
+    }
+
+    QString defaultPath = "../images/new_image" + defaultExtension;
+
     // opening a file dialog to let the user choose where to save the image
     const QString fileName = QFileDialog::getSaveFileName(
         this,
         "Save image as...",
-        "../images/new_image.ppm", // default name
-        "PNM Images (*.ppm *.pnm);;All files (*.*)"
+        defaultPath, // default name
+        "PNM Images (*.ppm *.pgm *.pbm *.pnm);;All files (*.*)"
     );
 
     // check if the user canceled the save dialog (fileName will be empty)

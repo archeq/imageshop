@@ -123,10 +123,38 @@ void writePnm(const PnmImage &img, const std::string &filename) {
     // saving the header information
     file << img.magicNumber << '\n';
     file << img.width << ' ' << img.height << '\n';
-    file << img.maxColorValue << '\n';
 
-    if (img.magicNumber == "P6") {
+    // P1 and P4 have no MaxVal
+    if (img.magicNumber != "P1" && img.magicNumber != "P4") {
+        file << img.maxColorValue << '\n';
+    }
+
+    if (img.magicNumber == "P5" || img.magicNumber == "P6") {
+        // cast the pixel data to char* and write it directly for binary formats
         file.write(reinterpret_cast<const char *>(img.pixels.data()), img.pixels.size());
+    }
+    else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
+        // ascii
+        int channels = (img.magicNumber == "P3") ? 3 : 1;
+        unsigned int valuesPerRow = img.width * channels;
+
+        for (unsigned int i = 0; i < img.pixels.size(); ++i) {
+            if (img.magicNumber == "P1") {
+                // translate back
+                file << (img.pixels[i] == 0 ? '1' : '0') << ' ';
+            } else {
+                // P2 and P3: cast to int to write the pixel value as a number
+                file << static_cast<int>(img.pixels[i]) << ' ';
+            }
+
+            // new line after each row of pixel values for better readability
+            if ((i + 1) % valuesPerRow == 0) {
+                file << '\n';
+            }
+        }
+    }
+    else if (img.magicNumber == "P4") {
+        std::cerr << "Error: Cannot save P4 format yet!\n";
     }
 
     std::cout << "Successfully saved: " << filename << "\n";
