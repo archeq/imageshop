@@ -6,17 +6,19 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QDebug>
+#include <QFileDialog>
+#include "PnmImage.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     this->setWindowTitle("ImageShop");
     this->resize(800, 600);
 
     // creating a central widget (container) for the main window
-    auto* centralWidget = new QWidget(this);
+    auto *centralWidget = new QWidget(this);
     this->setCentralWidget(centralWidget);
 
     // creating a vertical layout manager to arrange child widgets in a vertical column
-    auto* layout = new QVBoxLayout(centralWidget);
+    auto *layout = new QVBoxLayout(centralWidget);
 
     // creating our button and label widgets
     // and setting their parent to the central widget
@@ -36,5 +38,26 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 }
 
 void MainWindow::onLoadButtonClicked() {
-    qDebug() << "Works";
+    // opening a file dialog to let the user select an image file
+    QString fileName = QFileDialog::getOpenFileName(
+        this,                           // our main window as the parent of the dialog
+        "Choose a file",            // window title
+        "",                             // default directory (empty string means current working directory)
+        "PNM Images (*.pnm *.ppm *.pgm *.pbm);;All files (*.*)" // extension filters
+    );
+
+    // handling the case when the user cancels the file dialog
+    // (fileName will be empty)
+    if (fileName.isEmpty()) {
+        qDebug() << "File not found.";
+        return;
+    }
+
+    qDebug() << "Opened file:" << fileName;
+
+    // converting QString (Qt) to std::string (C++)
+    const std::string stdFilePath = fileName.toStdString();
+
+    // reading the selected image file using readPnm function
+    PnmImage myImage = readPnm(stdFilePath);
 }
