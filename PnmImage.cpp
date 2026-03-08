@@ -46,8 +46,14 @@ PnmImage readPnm(const std::string &filename) {
     skipComments(file);
     file >> img.height;
 
-    skipComments(file);
-    file >> img.maxColorValue;
+    // no max color value for P1 and P4 formats
+    // we need to handle that case separately
+    if (img.magicNumber != "P1" && img.magicNumber != "P4") {
+        skipComments(file);
+        file >> img.maxColorValue;
+    } else {
+        img.maxColorValue = 1;
+    }
 
     // skip the single whitespace character after the header before reading pixel data
     file.get();
@@ -65,23 +71,34 @@ PnmImage readPnm(const std::string &filename) {
 
     // read the pixel data
     if (img.magicNumber == "P5" || img.magicNumber == "P6") {
-        // RODZINA BINARNA (Zwykły zrzut pamięci - to co znasz)
+        // binary types - we can read the pixel data directly into the vector
         file.read(reinterpret_cast<char *>(img.pixels.data()), totalBytes);
 
         if (!file) {
             std::cerr << "Error: Encountered an error while reading binary data\n";
         }
-    }
-    else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
+    } else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
         // ascii type
-        int pixelValue;
-        for (unsigned int i = 0; i < totalBytes; ++i) {
-            file >> pixelValue; // >> skips whitespace and reads the next integer value by itself
-            // cast int to unsigned char (single bit) and store in the pixel vector
-            img.pixels[i] = static_cast<unsigned char>(pixelValue);
+        if (img.magicNumber == "P1") {
+            // read chars because they may have no whitespace between them
+            // (e.g. 111000111)
+            char pixelChar;
+            for (unsigned int i = 0; i < totalBytes; ++i) {
+                file >> pixelChar;
+                // translate the pixel value
+                // 0 or 1 to 255 or 0
+                img.pixels[i] = (pixelChar == '1') ? 0 : 255;
+            }
+        } else {
+            // for P2 and P3 read as integers
+            int pixelValue;
+            for (unsigned int i = 0; i < totalBytes; ++i) {
+                file >> pixelValue;
+                // cast int to unsigned char (single bit) and store in the pixel vector
+                img.pixels[i] = static_cast<unsigned char>(pixelValue);
+            }
         }
-    }
-    else if (img.magicNumber == "P4") {
+    } else if (img.magicNumber == "P4") {
         // TODO
         std::cerr << "Error: P4 format not fully implemented yet!\n";
     }
