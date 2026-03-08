@@ -174,7 +174,34 @@ void writePnm(const PnmImage &img, const std::string &filename) {
             }
         }
     } else if (img.magicNumber == "P4") {
-        std::cerr << "Error: Cannot save P4 format yet!\n";
+        for (unsigned int y = 0; y < img.height; ++y) {
+            unsigned char currentByte = 0; // empty byte to pack bits into
+            int bitIndex = 0;              // index of the current bit in the byte (0-7)
+
+            for (unsigned int x = 0; x < img.width; ++x) {
+                // translate the pixel value back to a bit (0 for black, 1 for white)
+                bool isBlack = (img.pixels[y * img.width + x] == 0);
+
+                if (isBlack) {
+                    // set the corresponding bit in the current byte (1 for black)
+                    currentByte |= (1 << (7 - bitIndex));
+                }
+
+                bitIndex++;
+
+                // if we've filled a byte (8 bits), write it and reset for the next byte
+                if (bitIndex == 8) {
+                    file.write(reinterpret_cast<const char*>(&currentByte), 1);
+                    currentByte = 0;
+                    bitIndex = 0;
+                }
+            }
+
+            // if there are remaining bits in the current byte after processing the row, write it (with padding)
+            if (bitIndex > 0) {
+                file.write(reinterpret_cast<const char*>(&currentByte), 1);
+            }
+        }
     }
 
     std::cout << "Successfully saved: " << filename << "\n";
