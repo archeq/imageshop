@@ -99,8 +99,32 @@ PnmImage readPnm(const std::string &filename) {
             }
         }
     } else if (img.magicNumber == "P4") {
-        // TODO
-        std::cerr << "Error: P4 format not fully implemented yet!\n";
+        // (width + 7) / 8 gives us the number of bytes needed
+        // to store one row of pixels (with padding)
+        unsigned int bytesPerRow = (img.width + 7) / 8;
+
+        // read the pixel data row by row
+        for (unsigned int y = 0; y < img.height; ++y) {
+
+            // read each byte in the row, which contains 8 pixels (bits)
+            for (unsigned int b = 0; b < bytesPerRow; ++b) {
+                char byteRead;
+                file.read(&byteRead, 1); // read one byte (8 bits) from the file
+
+                // unpack the bits in the byte to get the individual pixel values
+                for (int bit = 7; bit >= 0; --bit) {
+
+                    // calculate the x coordinate of the pixel corresponding to the current bit
+                    unsigned int x = b * 8 + (7 - bit);
+
+                    // padding
+                    if (x < img.width) {
+                        bool isBlack = (byteRead >> bit) & 1;
+                        img.pixels[y * img.width + x] = isBlack ? 0 : 255;
+                    }
+                }
+            }
+        }
     }
 
     // cout for testing measures
