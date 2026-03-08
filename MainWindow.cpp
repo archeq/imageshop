@@ -17,6 +17,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // Actions
     openAction = new QAction("Open...", this);
+    saveAction = new QAction("Save as...", this);
     // scale the pixmap to fit the label's size
     scaleAction = new QAction("Scale to window size", this);
     scaleAction->setCheckable(true);
@@ -28,7 +29,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     fileMenu->addAction(openAction);
     fileMenu->addSeparator();
-    // TODO: fileMenu->addAction(saveAction);
+    fileMenu->addAction(saveAction);
 
     viewMenu->addAction(scaleAction);
 
@@ -46,6 +47,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // Signals and slots
     connect(openAction, &QAction::triggered, this, &MainWindow::onLoadButtonClicked);
+    connect(saveAction, &QAction::triggered, this, &MainWindow::onSaveButtonClicked);
     connect(scaleAction, &QAction::toggled, this, &MainWindow::onScaleToggled);
 }
 
@@ -71,20 +73,20 @@ void MainWindow::onLoadButtonClicked() {
     const std::string stdFilePath = fileName.toStdString();
 
     // reading the selected image file using readPnm function
-    PnmImage myImage = readPnm(stdFilePath);
+    this->currentImage = readPnm(stdFilePath);
 
     // check if the image was loaded successfully
     // (pixels vector is not empty)
-    if (myImage.pixels.empty()) {
+    if (currentImage.pixels.empty()) {
         qDebug() << "Error: No pixels found.";
         return;
     }
 
     // create QImage from the pixel data in myImage
     QImage qtImage(
-        myImage.pixels.data(), // get vector data pointer
-        myImage.width, // set the width
-        myImage.height, // set the height
+        currentImage.pixels.data(), // get vector data pointer
+        currentImage.width, // set the width
+        currentImage.height, // set the height
         QImage::Format_RGB888 // specify the format of the pixel data (3 bytes per pixel for RGB
     );
 
@@ -92,8 +94,38 @@ void MainWindow::onLoadButtonClicked() {
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
 }
 
-void MainWindow::onScaleToggled(bool checked) {
+void MainWindow::onScaleToggled(const bool checked) const {
     // set the QLabel's scaledContents property
     // based on the checked state of the action
     imageLabel->setScaledContents(checked);
+}
+
+void MainWindow::onSaveButtonClicked() {
+    // if there is no image loaded (pixels vector is empty)
+    // we should not proceed with saving
+    if (currentImage.pixels.empty()) {
+        qDebug() << "Error: No image loaded to save.";
+        return;
+    }
+
+    // opening a file dialog to let the user choose where to save the image
+    const QString fileName = QFileDialog::getSaveFileName(
+        this,
+        "Save image as...",
+        "../images/new_image.ppm", // default name
+        "PNM Images (*.ppm *.pnm);;All files (*.*)"
+    );
+
+    // check if the user canceled the save dialog (fileName will be empty)
+    if (fileName.isEmpty()) {
+        qDebug() << "Canceled saving.";
+        return;
+    }
+
+    // convert QString to std::string for use with writePnm function
+    const std::string stdFilePath = fileName.toStdString();
+
+    writePnm(currentImage, stdFilePath);
+
+    qDebug() << "Image was saved as:" << fileName;
 }

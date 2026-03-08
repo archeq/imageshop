@@ -76,3 +76,24 @@ PnmImage readPnm(const std::string &filename) {
 
     return img;
 }
+
+
+void writePnm(const PnmImage &img, const std::string &filename) {
+    std::ofstream file(filename, std::ios::binary);
+
+    if (!file.is_open()) {
+        std::cerr << "Error: Cannot open file for writing: " << filename << "\n";
+        return;
+    }
+
+    // saving the header information
+    file << img.magicNumber << '\n';
+    file << img.width << ' ' << img.height << '\n';
+    file << img.maxColorValue << '\n';
+
+    if (img.magicNumber == "P6") {
+        file.write(reinterpret_cast<const char *>(img.pixels.data()), img.pixels.size());
+    }
+
+    std::cout << "Successfully saved: " << filename << "\n";
+}

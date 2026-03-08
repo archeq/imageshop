@@ -8,6 +8,8 @@
 #include <QPushButton>
 #include <QLabel>
 
+#include "PnmImage.h"
+
 // inheriting from QMainWindow, which is the base class for all main application windows in Qt
 class MainWindow : public QMainWindow {
     // macro required for all classes that define signals and slots in Qt
@@ -20,12 +22,20 @@ public:
 
 private slots: // configure slots
     void onLoadButtonClicked();
-    void onScaleToggled(bool checked);
+
+    void onSaveButtonClicked();
+
+    void onScaleToggled(bool checked) const;
 
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
-    QAction * openAction;
-    QAction* scaleAction;
-    QLabel* imageLabel;
+    QAction *openAction;
+    QAction *saveAction;
+
+    PnmImage currentImage;
+
+    QAction *scaleAction;
+
+    QLabel *imageLabel;
 };
