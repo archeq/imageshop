@@ -8,7 +8,6 @@
 #include <QDebug>
 #include <QFileDialog>
 #include "PnmImage.h"
-#include <QMenu>
 #include <QMenuBar>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -17,12 +16,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     this->resize(800, 600);
 
     // Actions
-    openAction = new QAction("Open", this);
+    openAction = new QAction("Open...", this);
+    // scale the pixmap to fit the label's size
+    scaleAction = new QAction("Scale to window size", this);
+    scaleAction->setCheckable(true);
+    scaleAction->setChecked(false);  // off by default
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
+    QMenu *viewMenu = this->menuBar()->addMenu("View");
+
     fileMenu->addAction(openAction);
+    fileMenu->addSeparator();
     // TODO: fileMenu->addAction(saveAction);
+
+    viewMenu->addAction(scaleAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -38,6 +46,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // Signals and slots
     connect(openAction, &QAction::triggered, this, &MainWindow::onLoadButtonClicked);
+    connect(scaleAction, &QAction::toggled, this, &MainWindow::onScaleToggled);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -82,7 +91,10 @@ void MainWindow::onLoadButtonClicked() {
     // put the QImage into the QLabel to display it
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
 
-    // set the label to scale the pixmap to fit the label's size
-    // looks not good, TODO
-    // imageLabel->setScaledContents(true);
+}
+
+void MainWindow::onScaleToggled(bool checked) {
+    // set the QLabel's scaledContents property
+    // based on the checked state of the action
+    imageLabel->setScaledContents(checked);
 }

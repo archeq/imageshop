@@ -20,10 +20,12 @@ public:
 
 private slots: // configure slots
     void onLoadButtonClicked();
+    void onScaleToggled(bool checked);
 
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
-    QLabel* imageLabel;
     QAction * openAction;
+    QAction* scaleAction;
+    QLabel* imageLabel;
 };

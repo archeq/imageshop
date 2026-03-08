@@ -1,6 +1,4 @@
 #include <QApplication>
-#include <QPushButton>
-#include "PnmImage.h"
 #include "MainWindow.h"
 
 
