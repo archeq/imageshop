@@ -18,7 +18,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // Actions
     openAction = new QAction("Open...", this);
+    openAction->setShortcut(QKeySequence::Open); // set standard shortcut for opening files (Ctrl+O)
     saveAction = new QAction("Save as...", this);
+    saveAction->setShortcut(QKeySequence::Save);
     // scale the pixmap to fit the label's size
     scaleAction = new QAction("Scale to window size", this);
     scaleAction->setCheckable(true);
@@ -41,7 +43,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // ^ creating a vertical layout manager to arrange child widgets in a vertical column
 
     // Widgets
-    imageLabel = new QLabel("Your image will appear here", this); // setting their parent to the central widget
+    imageLabel = new QLabel("Press  Ctrl+O  to open an image", this); // setting their parent to the central widget
     imageLabel->setAlignment(Qt::AlignCenter); // set alignment of the label to center
 
     scrollArea = new QScrollArea(this);
@@ -112,6 +114,7 @@ void MainWindow::onLoadButtonClicked() {
     }
 }
 
+// TODO: remove this feature and add a zoom in/out feature instead
 void MainWindow::onScaleToggled(const bool checked) const {
     // set the QLabel's scaledContents property
     // based on the checked state of the action
