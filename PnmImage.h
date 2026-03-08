@@ -1,0 +1,21 @@
+//
+// Created by arche on 8.03.2026.
+//
+
+
+#pragma once
+
+#include <vector>
+#include <string>
+
+// image structure
+struct PnmImage {
+    std::string magicNumber;
+    unsigned int width = 0;
+    unsigned int height = 0;
+    unsigned int maxColorValue = 0;
+    std::vector<unsigned char> pixels;
+};
+
+// declare
+PnmImage readPnm(const std::string &filename);

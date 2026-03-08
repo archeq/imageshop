@@ -13,7 +13,9 @@ find_package(Qt6 COMPONENTS
         Widgets
         REQUIRED)
 
-add_executable(imageshop main.cpp)
+add_executable(imageshop main.cpp
+        PnmImage.cpp
+        PnmImage.h)
 target_link_libraries(imageshop
         Qt::Core
         Qt::Gui
