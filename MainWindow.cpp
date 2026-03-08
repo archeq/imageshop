@@ -83,11 +83,18 @@ void MainWindow::onLoadButtonClicked() {
     }
 
     // create QImage from the pixel data in myImage
+    QImage::Format qtFormat;
+    if (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") {
+        qtFormat = QImage::Format_RGB888;
+    } else {
+        qtFormat = QImage::Format_Grayscale8;
+    }
+
     QImage qtImage(
-        currentImage.pixels.data(), // get vector data pointer
-        currentImage.width, // set the width
-        currentImage.height, // set the height
-        QImage::Format_RGB888 // specify the format of the pixel data (3 bytes per pixel for RGB
+        currentImage.pixels.data(),
+        currentImage.width,
+        currentImage.height,
+        qtFormat
     );
 
     // put the QImage into the QLabel to display it

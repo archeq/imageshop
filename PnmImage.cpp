@@ -53,20 +53,37 @@ PnmImage readPnm(const std::string &filename) {
     file.get();
 
     // depending on the format, we will read the pixel data differently
-    if (img.magicNumber == "P6") {
-        const unsigned int totalBytes = img.height * img.width * 3;
+    // set the number of bytes per pixel based on the magic number
+    // 1 byte for pixel by default
+    unsigned int bytesPerPixel = 1;
+    if (img.magicNumber == "P3" || img.magicNumber == "P6") {
+        bytesPerPixel = 3; // 3 bytes for RGB (color images)
+    }
 
-        // stretch the pixel vector to hold all the pixel data (3 bytes per pixel for RGB)
-        img.pixels.resize(totalBytes);
+    const unsigned int totalBytes = img.width * img.height * bytesPerPixel;
+    img.pixels.resize(totalBytes);
 
-        // read the binary pixel data directly into the vector's memory
-        // img.pixels.data() returns a pointer to the underlying array of the vector
-        // which is suitable for reading binary data directly into it
+    // read the pixel data
+    if (img.magicNumber == "P5" || img.magicNumber == "P6") {
+        // RODZINA BINARNA (Zwykły zrzut pamięci - to co znasz)
         file.read(reinterpret_cast<char *>(img.pixels.data()), totalBytes);
 
         if (!file) {
             std::cerr << "Error: Encountered an error while reading binary data\n";
         }
+    }
+    else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
+        // ascii type
+        int pixelValue;
+        for (unsigned int i = 0; i < totalBytes; ++i) {
+            file >> pixelValue; // >> skips whitespace and reads the next integer value by itself
+            // cast int to unsigned char (single bit) and store in the pixel vector
+            img.pixels[i] = static_cast<unsigned char>(pixelValue);
+        }
+    }
+    else if (img.magicNumber == "P4") {
+        // TODO
+        std::cerr << "Error: P4 format not fully implemented yet!\n";
     }
 
     // cout for testing measures
