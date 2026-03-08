@@ -40,9 +40,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 void MainWindow::onLoadButtonClicked() {
     // opening a file dialog to let the user select an image file
     QString fileName = QFileDialog::getOpenFileName(
-        this,                           // our main window as the parent of the dialog
-        "Choose a file",            // window title
-        "",                             // default directory (empty string means current working directory)
+        this,                                                      // our main window as the parent of the dialog
+        "Choose a file",                                        // window title
+        "../images",                                                     // default directory (empty string means current working directory)
         "PNM Images (*.pnm *.ppm *.pgm *.pbm);;All files (*.*)" // extension filters
     );
 
