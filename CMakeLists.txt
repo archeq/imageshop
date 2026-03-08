@@ -15,7 +15,9 @@ find_package(Qt6 COMPONENTS
 
 add_executable(imageshop main.cpp
         PnmImage.cpp
-        PnmImage.h)
+        PnmImage.h
+        MainWindow.cpp
+        MainWindow.h)
 target_link_libraries(imageshop
         Qt::Core
         Qt::Gui
