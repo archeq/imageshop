@@ -20,7 +20,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // scale the pixmap to fit the label's size
     scaleAction = new QAction("Scale to window size", this);
     scaleAction->setCheckable(true);
-    scaleAction->setChecked(false);  // off by default
+    scaleAction->setChecked(false); // off by default
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -90,7 +90,6 @@ void MainWindow::onLoadButtonClicked() {
 
     // put the QImage into the QLabel to display it
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
-
 }
 
 void MainWindow::onScaleToggled(bool checked) {
