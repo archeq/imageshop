@@ -105,7 +105,6 @@ PnmImage readPnm(const std::string &filename) {
 
         // read the pixel data row by row
         for (unsigned int y = 0; y < img.height; ++y) {
-
             // read each byte in the row, which contains 8 pixels (bits)
             for (unsigned int b = 0; b < bytesPerRow; ++b) {
                 char byteRead;
@@ -113,7 +112,6 @@ PnmImage readPnm(const std::string &filename) {
 
                 // unpack the bits in the byte to get the individual pixel values
                 for (int bit = 7; bit >= 0; --bit) {
-
                     // calculate the x coordinate of the pixel corresponding to the current bit
                     unsigned int x = b * 8 + (7 - bit);
 
@@ -156,8 +154,7 @@ void writePnm(const PnmImage &img, const std::string &filename) {
     if (img.magicNumber == "P5" || img.magicNumber == "P6") {
         // cast the pixel data to char* and write it directly for binary formats
         file.write(reinterpret_cast<const char *>(img.pixels.data()), img.pixels.size());
-    }
-    else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
+    } else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
         // ascii
         int channels = (img.magicNumber == "P3") ? 3 : 1;
         unsigned int valuesPerRow = img.width * channels;
@@ -176,8 +173,7 @@ void writePnm(const PnmImage &img, const std::string &filename) {
                 file << '\n';
             }
         }
-    }
-    else if (img.magicNumber == "P4") {
+    } else if (img.magicNumber == "P4") {
         std::cerr << "Error: Cannot save P4 format yet!\n";
     }
 
