@@ -9,6 +9,7 @@
 #include <QLabel>
 #include <QScrollArea>
 #include <QStatusBar>
+#include <QWheelEvent>
 #include "PnmImage.h"
 
 
@@ -24,14 +25,20 @@ public:
     // with an optional parent widget parameter (default is nullptr)
     explicit MainWindow(QWidget *parent = nullptr);
 
+protected:
+    void wheelEvent(QWheelEvent *event) override;
+
 private slots: // configure slots
     void onLoadButtonClicked();
 
     void onSaveButtonClicked();
 
     void onZoomIn();
+
     void onZoomOut();
+
     void onZoomNormal();
+
     void updateZoomUI() const;
 
 private:
@@ -45,14 +52,13 @@ private:
     QScrollArea *scrollArea;
 
     double currentScaleFactor = 1.0;
-    QLabel* statusFileLabel;
-    QLabel* statusZoomLabel;
-    QAction* zoomInAction;
-    QAction* zoomOutAction;
-    QAction* zoomNormalAction;
-    QPushButton* btnZoomIn;
-    QPushButton* btnZoomOut;
-
+    QLabel *statusFileLabel;
+    QLabel *statusZoomLabel;
+    QAction *zoomInAction;
+    QAction *zoomOutAction;
+    QAction *zoomNormalAction;
+    QPushButton *btnZoomIn;
+    QPushButton *btnZoomOut;
 
     PnmImage currentImage;
 };

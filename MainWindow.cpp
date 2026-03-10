@@ -226,3 +226,23 @@ void MainWindow::onSaveButtonClicked() {
 
     qDebug() << "Image was saved as:" << fileName;
 }
+
+void MainWindow::wheelEvent(QWheelEvent *event) {
+    // check if the Ctrl key is pressed during the wheel event
+    if (event->modifiers() & Qt::ControlModifier) {
+
+        // if Ctrl is pressed, we want to zoom in/out instead of scrolling
+        if (event->angleDelta().y() > 0) {
+            onZoomIn();
+        } else if (event->angleDelta().y() < 0) {
+            onZoomOut();
+        }
+
+        // accept the event to prevent it from being propagated further (which would cause the scroll area to scroll)
+        event->accept();
+    } else {
+        // if Ctrl is not pressed, we want the default scrolling behavior
+        // so we call the base class implementation of wheelEvent
+        QMainWindow::wheelEvent(event);
+    }
+}
