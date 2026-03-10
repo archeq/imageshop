@@ -9,7 +9,7 @@
 #include <QFileDialog>
 #include "PnmImage.h"
 #include <QMenuBar>
-#include <QScrollArea>
+
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
@@ -21,20 +21,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     openAction->setShortcut(QKeySequence::Open); // set standard shortcut for opening files (Ctrl+O)
     saveAction = new QAction("Save as...", this);
     saveAction->setShortcut(QKeySequence::Save);
-    // scale the pixmap to fit the label's size
-    scaleAction = new QAction("Scale to window size", this);
-    scaleAction->setCheckable(true);
-    scaleAction->setChecked(false); // off by default
+
+    zoomInAction = new QAction("Zoom In", this);
+    zoomInAction->setShortcut(QKeySequence::ZoomIn);
+
+    zoomOutAction = new QAction("Zoom Out", this);
+    zoomOutAction->setShortcut(QKeySequence::ZoomOut);
+
+    zoomNormalAction = new QAction("Reset zoom", this);
+    zoomNormalAction->setShortcut(tr("Ctrl+0"));
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
+    QMenu *editMenu = this->menuBar()->addMenu("Edit");
     QMenu *viewMenu = this->menuBar()->addMenu("View");
+
 
     fileMenu->addAction(openAction);
     fileMenu->addSeparator();
     fileMenu->addAction(saveAction);
 
-    viewMenu->addAction(scaleAction);
+    viewMenu->addAction(zoomInAction);
+    viewMenu->addAction(zoomOutAction);
+    viewMenu->addAction(zoomNormalAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -45,23 +54,45 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Widgets
     imageLabel = new QLabel("Press  Ctrl+O  to open an image", this); // setting their parent to the central widget
     imageLabel->setAlignment(Qt::AlignCenter); // set alignment of the label to center
+    imageLabel->setScaledContents(true); // allow the image to be scaled
+    // to fit the label size (we will control that with the zoom actions)
 
     scrollArea = new QScrollArea(this);
     scrollArea->setWidget(imageLabel); // put the image label inside the scroll area
     scrollArea->setAlignment(Qt::AlignCenter);
     // ^ center the image within the scroll area when it's smaller than the scroll area
     // add the scroll area (which contains the image label) to the main layout
+
     layout->addWidget(scrollArea);
+
+    // Status bar setup
+    statusFileLabel = new QLabel("No file loaded.", this);
+    statusZoomLabel = new QLabel("100%", this);
+    btnZoomOut = new QPushButton("-", this);
+    btnZoomIn = new QPushButton("+", this);
+
+    btnZoomOut->setMaximumWidth(30);
+    btnZoomIn->setMaximumWidth(30);
+
+    statusBar()->addWidget(statusFileLabel, 1);
+    statusBar()->addPermanentWidget(btnZoomOut);
+    statusBar()->addPermanentWidget(statusZoomLabel);
+    statusBar()->addPermanentWidget(btnZoomIn);
 
     // Signals and slots
     connect(openAction, &QAction::triggered, this, &MainWindow::onLoadButtonClicked);
     connect(saveAction, &QAction::triggered, this, &MainWindow::onSaveButtonClicked);
-    connect(scaleAction, &QAction::toggled, this, &MainWindow::onScaleToggled);
+
+    connect(zoomInAction, &QAction::triggered, this, &MainWindow::onZoomIn);
+    connect(zoomOutAction, &QAction::triggered, this, &MainWindow::onZoomOut);
+    connect(zoomNormalAction, &QAction::triggered, this, &MainWindow::onZoomNormal);
+    connect(btnZoomIn, &QPushButton::clicked, this, &MainWindow::onZoomIn);
+    connect(btnZoomOut, &QPushButton::clicked, this, &MainWindow::onZoomOut);
 }
 
 void MainWindow::onLoadButtonClicked() {
     // opening a file dialog to let the user select an image file
-    QString fileName = QFileDialog::getOpenFileName(
+    const QString fileName = QFileDialog::getOpenFileName(
         this, // our main window as the parent of the dialog
         "Choose a file", // window title
         "../images", // default directory (empty string means current working directory)
@@ -109,27 +140,51 @@ void MainWindow::onLoadButtonClicked() {
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
     // setPixmap() will automatically scale the image to fit the label if scaledContents is true,
     // but since we want to control that with the scaleAction, we will set scaledContents in the onScaleToggled slot
-    if (!scaleAction->isChecked()) {
-        imageLabel->adjustSize();
-    }
+    const QFileInfo fileInfo(fileName);
+    statusFileLabel->setText("File: " + fileInfo.fileName());
+
+    // put the image back to normal size when a new file is loaded
+    onZoomNormal();
 }
 
-// TODO: remove this feature and add a zoom in/out feature instead
-void MainWindow::onScaleToggled(const bool checked) const {
-    // set the QLabel's scaledContents property
-    // based on the checked state of the action
-    imageLabel->setScaledContents(checked);
-    // if true, the pixmap will be scaled to fit the label's size;
-    // if false, it will be displayed at its original size
-    scrollArea->setWidgetResizable(checked);
-    // if true, the scroll area will resize the image label to fit the scroll area;
-    // if false, the image label will keep its original size and scroll bars
-    // will appear if the image is larger than the scroll area
+void MainWindow::onZoomIn() {
+    if (imageLabel->pixmap().isNull()) return;
 
-    if (!checked) {
-        // if scaling is turned off, we need to adjust the size of the QLabel to fit the image
-        imageLabel->adjustSize();
+    // prevent zooming in too much (arbitrary limit of 15000 pixels width)
+    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 1.25); nextWidth > 15000) {
+        return;
     }
+
+    currentScaleFactor *= 1.25; // zoom in by 25%
+    updateZoomUI();
+}
+
+void MainWindow::onZoomOut() {
+    if (imageLabel->pixmap().isNull()) return;
+
+    // prevent zooming out too much (arbitrary limit of 10 pixels width)
+    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 0.8); nextWidth < 10) {
+        return;
+    }
+
+    currentScaleFactor *= 0.8; // zoom out by 20%
+    updateZoomUI();
+}
+
+void MainWindow::onZoomNormal() {
+    currentScaleFactor = 1.0; // back to 1:1
+    updateZoomUI();
+}
+
+void MainWindow::updateZoomUI() const {
+    if (imageLabel->pixmap().isNull()) return;
+
+    // change the size of the image label to reflect the current scale factor
+    imageLabel->resize(currentScaleFactor * imageLabel->pixmap().size());
+
+    // update status bar message ("125%")
+    int percent = currentScaleFactor * 100;
+    statusZoomLabel->setText(QString::number(percent) + "%");
 }
 
 void MainWindow::onSaveButtonClicked() {
@@ -148,7 +203,7 @@ void MainWindow::onSaveButtonClicked() {
         defaultExtension = ".pgm";
     }
 
-    QString defaultPath = "../images/new_image" + defaultExtension;
+    const QString defaultPath = "../images/new_image" + defaultExtension;
 
     // opening a file dialog to let the user choose where to save the image
     const QString fileName = QFileDialog::getSaveFileName(

@@ -7,7 +7,8 @@
 #include <QMainWindow>
 #include <QPushButton>
 #include <QLabel>
-
+#include <QScrollArea>
+#include <QStatusBar>
 #include "PnmImage.h"
 
 
@@ -28,17 +29,30 @@ private slots: // configure slots
 
     void onSaveButtonClicked();
 
-    void onScaleToggled(bool checked) const;
+    void onZoomIn();
+    void onZoomOut();
+    void onZoomNormal();
+    void updateZoomUI() const;
 
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
     QAction *openAction;
     QAction *saveAction;
-    QAction *scaleAction;
+
     QLabel *imageLabel;
 
     QScrollArea *scrollArea;
+
+    double currentScaleFactor = 1.0;
+    QLabel* statusFileLabel;
+    QLabel* statusZoomLabel;
+    QAction* zoomInAction;
+    QAction* zoomOutAction;
+    QAction* zoomNormalAction;
+    QPushButton* btnZoomIn;
+    QPushButton* btnZoomOut;
+
 
     PnmImage currentImage;
 };
