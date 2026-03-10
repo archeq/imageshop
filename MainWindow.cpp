@@ -183,7 +183,7 @@ void MainWindow::updateZoomUI() const {
     imageLabel->resize(currentScaleFactor * imageLabel->pixmap().size());
 
     // update status bar message ("125%")
-    int percent = currentScaleFactor * 100;
+    const int percent = currentScaleFactor * 100;
     statusZoomLabel->setText(QString::number(percent) + "%");
 }
 
