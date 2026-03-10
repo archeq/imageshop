@@ -7,7 +7,6 @@
 #include <QWidget>
 #include <QDebug>
 #include <QFileDialog>
-#include "PnmImage.h"
 #include <QMenuBar>
 
 
@@ -53,6 +52,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     // Widgets
     imageLabel = new QLabel("Press  Ctrl+O  to open an image", this); // setting their parent to the central widget
+    imageLabel->installEventFilter(this);
     imageLabel->setAlignment(Qt::AlignCenter); // set alignment of the label to center
     imageLabel->setScaledContents(true); // allow the image to be scaled
     // to fit the label size (we will control that with the zoom actions)
@@ -245,4 +245,69 @@ void MainWindow::wheelEvent(QWheelEvent *event) {
         // so we call the base class implementation of wheelEvent
         QMainWindow::wheelEvent(event);
     }
+}
+
+// we want to change the cursor to an open hand when the spacebar is pressed (indicating that the user can click and drag to scroll)
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        isSpacePressed = true;
+        imageLabel->setCursor(Qt::OpenHandCursor);
+    }
+    QMainWindow::keyPressEvent(event);
+}
+
+// when the spacebar is released, we want to change the cursor back to the default
+void MainWindow::keyReleaseEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+        isSpacePressed = false;
+        imageLabel->unsetCursor();
+    }
+    QMainWindow::keyReleaseEvent(event);
+}
+
+
+bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
+    if (obj == imageLabel) {
+        // mouse events for panning the image when spacebar is pressed
+        if (event->type() == QEvent::MouseButtonPress) {
+            auto *mouseEvent = static_cast<QMouseEvent*>(event);
+            if (isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
+                isPanning = true;
+                lastMousePos = mouseEvent->globalPosition().toPoint();
+                imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging
+                return true;
+            }
+        }
+
+        // mouse button release event to stop panning
+        else if (event->type() == QEvent::MouseButtonRelease) {
+            auto *mouseEvent = static_cast<QMouseEvent*>(event);
+            if (mouseEvent->button() == Qt::LeftButton && isPanning) {
+                isPanning = false;
+                imageLabel->setCursor(isSpacePressed ? Qt::OpenHandCursor : Qt::ArrowCursor);
+                return true;
+            }
+        }
+
+        // mouse move event to handle the actual panning logic
+        else if (event->type() == QEvent::MouseMove) {
+            auto *mouseEvent = static_cast<QMouseEvent*>(event);
+            if (isPanning) {
+                // calculate how much the mouse has moved since the last position
+                QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
+                int dx = delta.x();
+                int dy = delta.y();
+                // scroll the scroll area in the opposite direction of the mouse movement to create a panning effect
+                scrollArea->horizontalScrollBar()->setValue(scrollArea->horizontalScrollBar()->value() - dx);
+                scrollArea->verticalScrollBar()->setValue(scrollArea->verticalScrollBar()->value() - dy);
+                // update lastMousePos to the current position for the next move event
+                lastMousePos = mouseEvent->globalPosition().toPoint();
+                return true;
+            }
+        }
+    }
+
+    // if the event was not handled by our custom logic,
+    // we call the base class implementation to ensure normal event processing
+    return QMainWindow::eventFilter(obj, event);
 }

@@ -4,13 +4,16 @@
 
 #pragma once
 
+#include "PnmImage.h"
 #include <QMainWindow>
 #include <QPushButton>
 #include <QLabel>
 #include <QScrollArea>
 #include <QStatusBar>
 #include <QWheelEvent>
-#include "PnmImage.h"
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QScrollBar>
 
 
 class QScrollArea;
@@ -27,6 +30,9 @@ public:
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 private slots: // configure slots
     void onLoadButtonClicked();
@@ -61,4 +67,8 @@ private:
     QPushButton *btnZoomOut;
 
     PnmImage currentImage;
+
+    bool isSpacePressed = false;
+    bool isPanning = false;
+    QPoint lastMousePos;
 };
