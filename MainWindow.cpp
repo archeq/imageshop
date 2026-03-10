@@ -270,8 +270,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (obj == imageLabel) {
         // mouse events for panning the image when spacebar is pressed
         if (event->type() == QEvent::MouseButtonPress) {
-            auto *mouseEvent = static_cast<QMouseEvent*>(event);
-            if (isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
+            if (const auto *mouseEvent = static_cast<QMouseEvent*>(event); isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
                 imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging
@@ -281,8 +280,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse button release event to stop panning
         else if (event->type() == QEvent::MouseButtonRelease) {
-            auto *mouseEvent = static_cast<QMouseEvent*>(event);
-            if (mouseEvent->button() == Qt::LeftButton && isPanning) {
+            if (const auto *mouseEvent = static_cast<QMouseEvent*>(event); mouseEvent->button() == Qt::LeftButton && isPanning) {
                 isPanning = false;
                 imageLabel->setCursor(isSpacePressed ? Qt::OpenHandCursor : Qt::ArrowCursor);
                 return true;
@@ -291,12 +289,12 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse move event to handle the actual panning logic
         else if (event->type() == QEvent::MouseMove) {
-            auto *mouseEvent = static_cast<QMouseEvent*>(event);
+            const auto *mouseEvent = static_cast<QMouseEvent*>(event);
             if (isPanning) {
                 // calculate how much the mouse has moved since the last position
-                QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
-                int dx = delta.x();
-                int dy = delta.y();
+                const QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
+                const int dx = delta.x();
+                const int dy = delta.y();
                 // scroll the scroll area in the opposite direction of the mouse movement to create a panning effect
                 scrollArea->horizontalScrollBar()->setValue(scrollArea->horizontalScrollBar()->value() - dx);
                 scrollArea->verticalScrollBar()->setValue(scrollArea->verticalScrollBar()->value() - dy);
