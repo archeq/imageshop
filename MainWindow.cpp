@@ -129,10 +129,15 @@ void MainWindow::onLoadButtonClicked() {
         qtFormat = QImage::Format_Grayscale8;
     }
 
+    // calculate bytes per line (no padding) so QImage doesn't assume alignment
+    const int channels = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") ? 3 : 1;
+    const int bytesPerLine = currentImage.width * channels;
+
     QImage qtImage(
         currentImage.pixels.data(),
         currentImage.width,
         currentImage.height,
+        bytesPerLine,
         qtFormat
     );
 

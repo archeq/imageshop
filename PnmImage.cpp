@@ -26,8 +26,8 @@ void skipComments(std::ifstream &file) {
 PnmImage readPnm(const std::string &filename) {
     PnmImage img;
 
-    // creating input file stream
-    std::ifstream file(filename);
+    // creating input file stream (binary mode to prevent \r\n translation on Windows)
+    std::ifstream file(filename, std::ios::binary);
 
     // check if file opened successfully
     if (!file.is_open()) {
