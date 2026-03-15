@@ -33,6 +33,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     undoAction = new QAction("Undo", this);
     undoAction->setShortcut(QKeySequence::Undo);
 
+    redoAction = new QAction("Redo", this);
+    redoAction->setShortcuts({QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")});
+
     negativeAction = new QAction("Negative", this);
 
 
@@ -100,6 +103,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(undoAction, &QAction::triggered, this, &MainWindow::onUndo);
     connect(negativeAction, &QAction::triggered, this, &MainWindow::onNegative);
+    connect(redoAction, &QAction::triggered, this, &MainWindow::onRedo);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -330,6 +334,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
 void MainWindow::saveImageState() {
     imageHistory.push_back(currentImage);
+    redoHistory.clear(); // clear redo history when new changes made
 }
 
 void MainWindow::onUndo() {
@@ -364,3 +369,16 @@ void MainWindow::onNegative() {
 }
 
 
+void MainWindow::onRedo() {
+    if (redoHistory.empty()) return;
+
+    imageHistory.push_back(currentImage);
+    currentImage = redoHistory.back();
+    redoHistory.pop_back();
+
+    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
+                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
+    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
+    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    updateZoomUI();
+}

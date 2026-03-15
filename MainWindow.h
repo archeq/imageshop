@@ -52,6 +52,8 @@ private slots: // configure slots
 
     void onUndo();
 
+    void onRedo();
+
     void onNegative();
 
 private:
@@ -86,4 +88,7 @@ private:
 
     // saves current image state to the history
     void saveImageState();
+
+    std::vector<PnmImage> redoHistory;
+    QAction* redoAction;
 };
