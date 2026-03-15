@@ -30,6 +30,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     zoomNormalAction = new QAction("Reset zoom", this);
     zoomNormalAction->setShortcut(tr("Ctrl+0"));
 
+    undoAction = new QAction("Undo", this);
+    undoAction->setShortcut(QKeySequence::Undo);
+
+    negativeAction = new QAction("Negative", this);
+
+
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
@@ -39,6 +45,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     fileMenu->addAction(openAction);
     fileMenu->addSeparator();
     fileMenu->addAction(saveAction);
+
+    editMenu->addAction(undoAction);
+    editMenu->addAction(negativeAction);
 
     viewMenu->addAction(zoomInAction);
     viewMenu->addAction(zoomOutAction);
@@ -88,6 +97,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(zoomNormalAction, &QAction::triggered, this, &MainWindow::onZoomNormal);
     connect(btnZoomIn, &QPushButton::clicked, this, &MainWindow::onZoomIn);
     connect(btnZoomOut, &QPushButton::clicked, this, &MainWindow::onZoomOut);
+
+    connect(undoAction, &QAction::triggered, this, &MainWindow::onUndo);
+    connect(negativeAction, &QAction::triggered, this, &MainWindow::onNegative);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -133,7 +145,7 @@ void MainWindow::onLoadButtonClicked() {
     const int channels = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") ? 3 : 1;
     const int bytesPerLine = currentImage.width * channels;
 
-    QImage qtImage(
+    const QImage qtImage(
         currentImage.pixels.data(),
         currentImage.width,
         currentImage.height,
@@ -314,3 +326,41 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     // we call the base class implementation to ensure normal event processing
     return QMainWindow::eventFilter(obj, event);
 }
+
+
+void MainWindow::saveImageState() {
+    imageHistory.push_back(currentImage);
+}
+
+void MainWindow::onUndo() {
+    // if empty -> return
+    if (imageHistory.empty()) {
+        return;
+    }
+    // copy last state to current image
+    currentImage = imageHistory.back();
+    // pop last element
+    imageHistory.pop_back();
+    // refresh
+    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
+                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
+    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
+    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    updateZoomUI();
+}
+
+void MainWindow::onNegative() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+
+    currentImage = applyNegative(currentImage);
+
+    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
+                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
+    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
+    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    updateZoomUI();
+}
+
+

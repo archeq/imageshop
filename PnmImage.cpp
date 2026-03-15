@@ -176,7 +176,7 @@ void writePnm(const PnmImage &img, const std::string &filename) {
     } else if (img.magicNumber == "P4") {
         for (unsigned int y = 0; y < img.height; ++y) {
             unsigned char currentByte = 0; // empty byte to pack bits into
-            int bitIndex = 0;              // index of the current bit in the byte (0-7)
+            int bitIndex = 0; // index of the current bit in the byte (0-7)
 
             for (unsigned int x = 0; x < img.width; ++x) {
                 // translate the pixel value back to a bit (0 for black, 1 for white)
@@ -191,7 +191,7 @@ void writePnm(const PnmImage &img, const std::string &filename) {
 
                 // if we've filled a byte (8 bits), write it and reset for the next byte
                 if (bitIndex == 8) {
-                    file.write(reinterpret_cast<const char*>(&currentByte), 1);
+                    file.write(reinterpret_cast<const char *>(&currentByte), 1);
                     currentByte = 0;
                     bitIndex = 0;
                 }
@@ -199,10 +199,21 @@ void writePnm(const PnmImage &img, const std::string &filename) {
 
             // if there are remaining bits in the current byte after processing the row, write it (with padding)
             if (bitIndex > 0) {
-                file.write(reinterpret_cast<const char*>(&currentByte), 1);
+                file.write(reinterpret_cast<const char *>(&currentByte), 1);
             }
         }
     }
 
     std::cout << "Successfully saved: " << filename << "\n";
+}
+
+PnmImage applyNegative(const PnmImage &input) {
+    PnmImage output = input;
+
+    // go through every pixel
+    for (unsigned char & pixel : output.pixels) {
+        pixel = 255 - pixel;
+    }
+
+    return output;
 }

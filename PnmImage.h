@@ -21,3 +21,5 @@ struct PnmImage {
 PnmImage readPnm(const std::string &filename);
 
 void writePnm(const PnmImage &img, const std::string &filename);
+
+PnmImage applyNegative(const PnmImage& input);

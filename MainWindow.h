@@ -30,8 +30,11 @@ public:
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
+
     void keyPressEvent(QKeyEvent *event) override;
+
     void keyReleaseEvent(QKeyEvent *event) override;
+
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private slots: // configure slots
@@ -46,6 +49,10 @@ private slots: // configure slots
     void onZoomNormal();
 
     void updateZoomUI() const;
+
+    void onUndo();
+
+    void onNegative();
 
 private:
     // Declaring widgets as private members of the MainWindow class
@@ -71,4 +78,12 @@ private:
     bool isSpacePressed = false;
     bool isPanning = false;
     QPoint lastMousePos;
+
+    std::vector<PnmImage> imageHistory; // history stack
+
+    QAction *undoAction;
+    QAction *negativeAction;
+
+    // saves current image state to the history
+    void saveImageState();
 };
