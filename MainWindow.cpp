@@ -275,7 +275,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (obj == imageLabel) {
         // mouse events for panning the image when spacebar is pressed
         if (event->type() == QEvent::MouseButtonPress) {
-            if (const auto *mouseEvent = static_cast<QMouseEvent*>(event); isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event); isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
                 imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging
@@ -285,7 +285,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse button release event to stop panning
         else if (event->type() == QEvent::MouseButtonRelease) {
-            if (const auto *mouseEvent = static_cast<QMouseEvent*>(event); mouseEvent->button() == Qt::LeftButton && isPanning) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event); mouseEvent->button() == Qt::LeftButton && isPanning) {
                 isPanning = false;
                 imageLabel->setCursor(isSpacePressed ? Qt::OpenHandCursor : Qt::ArrowCursor);
                 return true;
@@ -294,7 +294,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse move event to handle the actual panning logic
         else if (event->type() == QEvent::MouseMove) {
-            const auto *mouseEvent = static_cast<QMouseEvent*>(event);
+            const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event);
             if (isPanning) {
                 // calculate how much the mouse has moved since the last position
                 const QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
