@@ -289,3 +289,43 @@ PnmImage applyContrast(const PnmImage &input, double factor) {
     }
     return output;
 }
+
+
+PnmImage applyLUT(const PnmImage& input, const std::vector<int>& lut) {
+    PnmImage output = input;
+    // LUT must have 256 elements
+    if (lut.size() != 256) return output;
+
+    for (auto& p : output.pixels) {
+        p = std::clamp(lut[p], 0, 255); // change old pixel to the new one
+    }
+    return output;
+}
+
+PnmImage addImages(const PnmImage& img1, const PnmImage& img2) {
+    if (img1.width != img2.width || img1.height != img2.height) return img1; // must be equal
+    PnmImage output = img1;
+    for (size_t i = 0; i < output.pixels.size(); ++i) {
+        output.pixels[i] = std::clamp(img1.pixels[i] + img2.pixels[i], 0, 255);
+    }
+    return output;
+}
+
+PnmImage subtractImages(const PnmImage& img1, const PnmImage& img2) {
+    if (img1.width != img2.width || img1.height != img2.height) return img1;
+    PnmImage output = img1;
+    for (size_t i = 0; i < output.pixels.size(); ++i) {
+        output.pixels[i] = std::clamp(img1.pixels[i] - img2.pixels[i], 0, 255);
+    }
+    return output;
+}
+
+PnmImage multiplyImages(const PnmImage& img1, const PnmImage& img2) {
+    if (img1.width != img2.width || img1.height != img2.height) return img1;
+    PnmImage output = img1;
+    for (size_t i = 0; i < output.pixels.size(); ++i) {
+        // multiply and scale to 0-255
+        output.pixels[i] = std::clamp((img1.pixels[i] * img2.pixels[i]) / 255, 0, 255);
+    }
+    return output;
+}

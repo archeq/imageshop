@@ -32,3 +32,13 @@ PnmImage applyBrightness(const PnmImage &input, int delta);
 PnmImage applySaturation(const PnmImage &input, double factor);
 
 PnmImage applyContrast(const PnmImage &input, double factor);
+
+// LUT
+PnmImage applyLUT(const PnmImage &input, const std::vector<int> &lut);
+
+// multiple image operations
+PnmImage addImages(const PnmImage &img1, const PnmImage &img2);
+
+PnmImage subtractImages(const PnmImage &img1, const PnmImage &img2);
+
+PnmImage multiplyImages(const PnmImage &img1, const PnmImage &img2);

@@ -64,6 +64,14 @@ private slots: // configure slots
 
     void onContrast();
 
+    void onLutTransform();
+
+    void onAddImages();
+
+    void onSubtractImages();
+
+    void onMultiplyImages();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -107,4 +115,9 @@ private:
     QAction *brightnessAction;
     QAction *saturationAction;
     QAction *contrastAction;
+
+    QAction *lutAction;
+    QAction *addAction;
+    QAction *subtractAction;
+    QAction *multiplyAction;
 };

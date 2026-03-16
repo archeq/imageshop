@@ -43,6 +43,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     saturationAction = new QAction("Saturation...", this);
     contrastAction = new QAction("Contrast (Linear)...", this);
 
+    lutAction = new QAction("LUT Transform (Demo)", this);
+    addAction = new QAction("Add Image...", this);
+    subtractAction = new QAction("Subtract Image...", this);
+    multiplyAction = new QAction("Multiply Image...", this);
+
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -67,6 +72,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(brightnessAction);
     toolsMenu->addAction(saturationAction);
     toolsMenu->addAction(contrastAction);
+
+    toolsMenu->addSeparator();
+
+    toolsMenu->addAction(lutAction);
+    toolsMenu->addAction(addAction);
+    toolsMenu->addAction(subtractAction);
+    toolsMenu->addAction(multiplyAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -121,6 +133,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(brightnessAction, &QAction::triggered, this, &MainWindow::onBrightness);
     connect(saturationAction, &QAction::triggered, this, &MainWindow::onSaturation);
     connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
+    connect(lutAction, &QAction::triggered, this, &MainWindow::onLutTransform);
+    connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
+    connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
+    connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -356,6 +372,8 @@ void MainWindow::onUndo() {
     if (imageHistory.empty()) {
         return;
     }
+
+    redoHistory.push_back(currentImage);
     // copy last state to current image
     currentImage = imageHistory.back();
     // pop last element
@@ -422,6 +440,61 @@ void MainWindow::onContrast() {
     if (ok) {
         saveImageState();
         currentImage = applyContrast(currentImage, factor);
+        displayCurrentImage();
+    }
+}
+
+
+void MainWindow::onLutTransform() {
+    if (currentImage.pixels.empty()) return;
+
+    // create demo lut table
+    std::vector<int> customLut(256);
+    for (int i = 0; i < 256; ++i) {
+        if (i < 128) customLut[i] = i * 2; // values below 128 will be stretched to the range 0-255
+        else customLut[i] = 255 - (i - 128) * 2; // values above 128 will be inverted and compressed to the range 128-255
+    }
+
+    saveImageState();
+    currentImage = applyLUT(currentImage, customLut);
+    displayCurrentImage();
+}
+
+void MainWindow::onAddImages() {
+    if (currentImage.pixels.empty()) return;
+    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to ADD", "../images", "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    if (fileName.isEmpty()) return;
+
+    PnmImage img2 = readPnm(fileName.toStdString());
+    if (!img2.pixels.empty()) {
+        saveImageState();
+        currentImage = addImages(currentImage, img2);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onSubtractImages() {
+    if (currentImage.pixels.empty()) return;
+    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to SUBTRACT", "../images", "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    if (fileName.isEmpty()) return;
+
+    PnmImage img2 = readPnm(fileName.toStdString());
+    if (!img2.pixels.empty()) {
+        saveImageState();
+        currentImage = subtractImages(currentImage, img2);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onMultiplyImages() {
+    if (currentImage.pixels.empty()) return;
+    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to MULTIPLY", "../images", "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    if (fileName.isEmpty()) return;
+
+    PnmImage img2 = readPnm(fileName.toStdString());
+    if (!img2.pixels.empty()) {
+        saveImageState();
+        currentImage = multiplyImages(currentImage, img2);
         displayCurrentImage();
     }
 }
