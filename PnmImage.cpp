@@ -7,6 +7,7 @@
 #include <iostream>
 #include <algorithm>
 #include <QColor>
+#include <cmath>
 
 
 void skipComments(std::ifstream& file)
@@ -380,6 +381,31 @@ PnmImage multiplyImages(const PnmImage& img1, const PnmImage& img2)
     {
         // multiply and scale to 0-255
         output.pixels[i] = std::clamp((img1.pixels[i] * img2.pixels[i]) / 255, 0, 255);
+    }
+    return output;
+}
+
+PnmImage applyLogContrast(const PnmImage& input)
+{
+    PnmImage output = input;
+    double c = 255.0 / std::log(256.0);
+
+    for (auto& p : output.pixels)
+    {
+        // T(r) = c * log(r + 1)
+        p = static_cast<uint8_t>(std::clamp(static_cast<int>(c * std::log(p + 1.0)), 0, 255));
+    }
+    return output;
+}
+
+PnmImage applyPowerContrast(const PnmImage& input, double gamma)
+{
+    PnmImage output = input;
+    for (auto& p : output.pixels)
+    {
+        // normalize pixel to 0 to 1, power by gamma, and put back to 0-255
+        double normalized = p / 255.0;
+        p = static_cast<uint8_t>(std::clamp(static_cast<int>(255.0 * std::pow(normalized, gamma)), 0, 255));
     }
     return output;
 }

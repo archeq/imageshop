@@ -47,7 +47,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
     brightnessAction = new QAction("Adjust Brightness...", this);
     saturationAction = new QAction("Adjust Saturation...", this);
+
     contrastAction = new QAction("Adjust Contrast (Linear)", this);
+    logContrastAction = new QAction("Contrast (Logarithmic)", this);
+    powerContrastAction = new QAction("Contrast (Power/Gamma)...", this);
 
     lutAction = new QAction("LUT Transform (Demo)", this);
     addAction = new QAction("Add Image...", this);
@@ -77,7 +80,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     toolsMenu->addAction(desaturateAction);
     toolsMenu->addAction(brightnessAction);
     toolsMenu->addAction(saturationAction);
+
+    toolsMenu->addSeparator();
+
     toolsMenu->addAction(contrastAction);
+    toolsMenu->addAction(logContrastAction);
+    toolsMenu->addAction(powerContrastAction);
 
     toolsMenu->addSeparator();
 
@@ -138,7 +146,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(desaturateAction, &QAction::triggered, this, &MainWindow::onDesaturate);
     connect(brightnessAction, &QAction::triggered, this, &MainWindow::onBrightness);
     connect(saturationAction, &QAction::triggered, this, &MainWindow::onSaturation);
+
     connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
+    connect(logContrastAction, &QAction::triggered, this, &MainWindow::onLogContrast);
+    connect(powerContrastAction, &QAction::triggered, this, &MainWindow::onPowerContrast);
+
     connect(lutAction, &QAction::triggered, this, &MainWindow::onLutTransform);
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
     connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
@@ -723,6 +735,82 @@ void MainWindow::onMultiplyImages()
     {
         saveImageState();
         currentImage = multiplyImages(currentImage, img2);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onLogContrast()
+{
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState(); // put to history
+    currentImage = applyLogContrast(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onPowerContrast()
+{
+    if (currentImage.pixels.empty()) return;
+
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Adjust Power (Gamma) Contrast");
+
+    auto* mainLayout = new QVBoxLayout(&dialog);
+    auto* controlsLayout = new QHBoxLayout();
+
+    auto* slider = new QSlider(Qt::Horizontal, &dialog);
+    slider->setRange(10, 500); // Gamma from 0.1 to 5.0
+    slider->setValue(100); // default gamma = 1.0
+
+    auto* spinBox = new QDoubleSpinBox(&dialog);
+    spinBox->setRange(0.1, 5.0);
+    spinBox->setSingleStep(0.1);
+    spinBox->setValue(1.0);
+
+    auto* resetBtn = new QPushButton("Reset", &dialog);
+    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    controlsLayout->addWidget(slider);
+    controlsLayout->addWidget(spinBox);
+    controlsLayout->addWidget(resetBtn);
+
+    mainLayout->addLayout(controlsLayout);
+    mainLayout->addWidget(buttonBox);
+
+    connect(slider, &QSlider::valueChanged, [&spinBox](int value)
+    {
+        spinBox->setValue(value / 100.0);
+    });
+
+    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](double value)
+    {
+        slider->blockSignals(true);
+        slider->setValue(static_cast<int>(value * 100));
+        slider->blockSignals(false);
+
+        // applyPowerContrast
+        currentImage = applyPowerContrast(backupImage, value);
+        displayCurrentImage();
+    });
+
+    connect(resetBtn, &QPushButton::clicked, [&slider]()
+    {
+        slider->setValue(100);
+    });
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    }
+    else
+    {
+        currentImage = backupImage;
         displayCurrentImage();
     }
 }
