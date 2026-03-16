@@ -56,6 +56,8 @@ private slots: // configure slots
 
     void onNegative();
 
+    void onDesaturate();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -91,4 +93,8 @@ private:
 
     std::vector<PnmImage> redoHistory;
     QAction* redoAction;
+
+    void displayCurrentImage();
+
+    QAction* desaturateAction;
 };

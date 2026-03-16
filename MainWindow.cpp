@@ -37,12 +37,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     redoAction->setShortcuts({QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")});
 
     negativeAction = new QAction("Negative", this);
+    desaturateAction = new QAction("Desaturate", this);
 
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
     QMenu *viewMenu = this->menuBar()->addMenu("View");
+    QMenu *toolsMenu = this->menuBar()->addMenu("Tools");
 
 
     fileMenu->addAction(openAction);
@@ -50,11 +52,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     fileMenu->addAction(saveAction);
 
     editMenu->addAction(undoAction);
-    editMenu->addAction(negativeAction);
+    editMenu->addAction(redoAction);
 
     viewMenu->addAction(zoomInAction);
     viewMenu->addAction(zoomOutAction);
     viewMenu->addAction(zoomNormalAction);
+
+    toolsMenu->addAction(negativeAction);
+    toolsMenu->addAction(desaturateAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -102,8 +107,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(btnZoomOut, &QPushButton::clicked, this, &MainWindow::onZoomOut);
 
     connect(undoAction, &QAction::triggered, this, &MainWindow::onUndo);
-    connect(negativeAction, &QAction::triggered, this, &MainWindow::onNegative);
     connect(redoAction, &QAction::triggered, this, &MainWindow::onRedo);
+
+    connect(negativeAction, &QAction::triggered, this, &MainWindow::onNegative);
+    connect(desaturateAction, &QAction::triggered, this, &MainWindow::onDesaturate);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -137,30 +144,8 @@ void MainWindow::onLoadButtonClicked() {
         return;
     }
 
-    // create QImage from the pixel data in myImage
-    QImage::Format qtFormat;
-    if (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") {
-        qtFormat = QImage::Format_RGB888;
-    } else {
-        qtFormat = QImage::Format_Grayscale8;
-    }
+    displayCurrentImage();
 
-    // calculate bytes per line (no padding) so QImage doesn't assume alignment
-    const int channels = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") ? 3 : 1;
-    const int bytesPerLine = currentImage.width * channels;
-
-    const QImage qtImage(
-        currentImage.pixels.data(),
-        currentImage.width,
-        currentImage.height,
-        bytesPerLine,
-        qtFormat
-    );
-
-    // put the QImage into the QLabel to display it
-    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
-    // setPixmap() will automatically scale the image to fit the label if scaledContents is true,
-    // but since we want to control that with the scaleAction, we will set scaledContents in the onScaleToggled slot
     const QFileInfo fileInfo(fileName);
     statusFileLabel->setText("File: " + fileInfo.fileName());
 
@@ -251,7 +236,6 @@ void MainWindow::onSaveButtonClicked() {
 void MainWindow::wheelEvent(QWheelEvent *event) {
     // check if the Ctrl key is pressed during the wheel event
     if (event->modifiers() & Qt::ControlModifier) {
-
         // if Ctrl is pressed, we want to zoom in/out instead of scrolling
         if (event->angleDelta().y() > 0) {
             onZoomIn();
@@ -291,7 +275,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     if (obj == imageLabel) {
         // mouse events for panning the image when spacebar is pressed
         if (event->type() == QEvent::MouseButtonPress) {
-            if (const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event); isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+                isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
                 imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging
@@ -301,7 +286,8 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse button release event to stop panning
         else if (event->type() == QEvent::MouseButtonRelease) {
-            if (const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event); mouseEvent->button() == Qt::LeftButton && isPanning) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+                mouseEvent->button() == Qt::LeftButton && isPanning) {
                 isPanning = false;
                 imageLabel->setCursor(isSpacePressed ? Qt::OpenHandCursor : Qt::ArrowCursor);
                 return true;
@@ -310,7 +296,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 
         // mouse move event to handle the actual panning logic
         else if (event->type() == QEvent::MouseMove) {
-            const auto *mouseEvent = dynamic_cast<QMouseEvent*>(event);
+            const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
             if (isPanning) {
                 // calculate how much the mouse has moved since the last position
                 const QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
@@ -331,6 +317,24 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
     return QMainWindow::eventFilter(obj, event);
 }
 
+void MainWindow::displayCurrentImage() {
+    if (currentImage.pixels.empty()) return;
+
+    QImage::Format qtFormat;
+    if (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") {
+        qtFormat = QImage::Format_RGB888;
+    } else {
+        qtFormat = QImage::Format_Grayscale8;
+    }
+
+    const int channels = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") ? 3 : 1;
+    const int bytesPerLine = currentImage.width * channels;
+
+    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, bytesPerLine, qtFormat);
+
+    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    updateZoomUI();
+}
 
 void MainWindow::saveImageState() {
     imageHistory.push_back(currentImage);
@@ -347,11 +351,17 @@ void MainWindow::onUndo() {
     // pop last element
     imageHistory.pop_back();
     // refresh
-    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
-                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
-    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
-    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
-    updateZoomUI();
+    displayCurrentImage();
+}
+
+void MainWindow::onRedo() {
+    if (redoHistory.empty()) return;
+
+    imageHistory.push_back(currentImage);
+    currentImage = redoHistory.back();
+    redoHistory.pop_back();
+
+    displayCurrentImage();
 }
 
 void MainWindow::onNegative() {
@@ -361,24 +371,13 @@ void MainWindow::onNegative() {
 
     currentImage = applyNegative(currentImage);
 
-    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
-                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
-    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
-    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
-    updateZoomUI();
+    displayCurrentImage();
 }
 
+void MainWindow::onDesaturate() {
+    if (currentImage.pixels.empty()) return;
 
-void MainWindow::onRedo() {
-    if (redoHistory.empty()) return;
-
-    imageHistory.push_back(currentImage);
-    currentImage = redoHistory.back();
-    redoHistory.pop_back();
-
-    const QImage::Format qtFormat = (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
-                              ? QImage::Format_RGB888 : QImage::Format_Grayscale8;
-    const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, qtFormat);
-    imageLabel->setPixmap(QPixmap::fromImage(qtImage));
-    updateZoomUI();
+    saveImageState(); // Zapisujemy stan do Undo!
+    currentImage = applyDesaturation(currentImage);
+    displayCurrentImage(); // Odświeżamy
 }

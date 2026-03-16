@@ -7,6 +7,7 @@
 
 #include <vector>
 #include <string>
+#include <cstdint>
 
 // image structure
 struct PnmImage {
@@ -22,4 +23,6 @@ PnmImage readPnm(const std::string &filename);
 
 void writePnm(const PnmImage &img, const std::string &filename);
 
-PnmImage applyNegative(const PnmImage& input);
+PnmImage applyNegative(const PnmImage &input);
+
+PnmImage applyDesaturation(const PnmImage &input);

@@ -217,3 +217,28 @@ PnmImage applyNegative(const PnmImage &input) {
 
     return output;
 }
+
+
+PnmImage applyDesaturation(const PnmImage& input) {
+    PnmImage output = input;
+
+    // desaturate p3 and p6
+    if (output.magicNumber == "P3" || output.magicNumber == "P6") {
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            // get colors
+            const uint8_t r = output.pixels[i];
+            const uint8_t g = output.pixels[i + 1];
+            const uint8_t b = output.pixels[i + 2];
+
+            // calculate mean
+            const uint8_t gray = (r + g + b) / 3;
+
+            // replace with grayscale
+            output.pixels[i] = gray;
+            output.pixels[i + 1] = gray;
+            output.pixels[i + 2] = gray;
+        }
+    }
+    // if it's not p3 or p6 return
+    return output;
+}
