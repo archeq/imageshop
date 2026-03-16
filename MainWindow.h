@@ -58,6 +58,12 @@ private slots: // configure slots
 
     void onDesaturate();
 
+    void onBrightness();
+
+    void onSaturation();
+
+    void onContrast();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -92,9 +98,13 @@ private:
     void saveImageState();
 
     std::vector<PnmImage> redoHistory;
-    QAction* redoAction;
+    QAction *redoAction;
 
     void displayCurrentImage();
 
-    QAction* desaturateAction;
+    QAction *desaturateAction;
+
+    QAction *brightnessAction;
+    QAction *saturationAction;
+    QAction *contrastAction;
 };

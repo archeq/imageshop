@@ -26,3 +26,9 @@ void writePnm(const PnmImage &img, const std::string &filename);
 PnmImage applyNegative(const PnmImage &input);
 
 PnmImage applyDesaturation(const PnmImage &input);
+
+PnmImage applyBrightness(const PnmImage &input, int delta);
+
+PnmImage applySaturation(const PnmImage &input, double factor);
+
+PnmImage applyContrast(const PnmImage &input, double factor);

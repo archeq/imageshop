@@ -5,6 +5,8 @@
 #include "PnmImage.h"
 #include <fstream>
 #include <iostream>
+#include <algorithm>
+#include <QColor>
 
 
 void skipComments(std::ifstream &file) {
@@ -211,7 +213,7 @@ PnmImage applyNegative(const PnmImage &input) {
     PnmImage output = input;
 
     // go through every pixel
-    for (unsigned char & pixel : output.pixels) {
+    for (unsigned char &pixel: output.pixels) {
         pixel = 255 - pixel;
     }
 
@@ -219,7 +221,7 @@ PnmImage applyNegative(const PnmImage &input) {
 }
 
 
-PnmImage applyDesaturation(const PnmImage& input) {
+PnmImage applyDesaturation(const PnmImage &input) {
     PnmImage output = input;
 
     // desaturate p3 and p6
@@ -240,5 +242,50 @@ PnmImage applyDesaturation(const PnmImage& input) {
         }
     }
     // if it's not p3 or p6 return
+    return output;
+}
+
+PnmImage applyBrightness(const PnmImage &input, int delta) {
+    PnmImage output = input;
+    if (output.magicNumber == "P3" || output.magicNumber == "P6") {
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h, s, v;
+            col.getHsv(&h, &s, &v);
+            v = std::clamp(v + delta, 0, 255); // add brightness
+            col.setHsv(h, s, v);
+            output.pixels[i] = col.red();
+            output.pixels[i + 1] = col.green();
+            output.pixels[i + 2] = col.blue();
+        }
+    } else {
+        for (auto &p: output.pixels) { p = std::clamp((int) p + delta, 0, 255); }
+    }
+    return output;
+}
+
+PnmImage applySaturation(const PnmImage &input, double factor) {
+    PnmImage output = input;
+    if (output.magicNumber == "P3" || output.magicNumber == "P6") {
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h, s, v;
+            col.getHsv(&h, &s, &v);
+            s = std::clamp((int) (s * factor), 0, 255); // multiply the saturation
+            col.setHsv(h, s, v);
+            output.pixels[i] = col.red();
+            output.pixels[i + 1] = col.green();
+            output.pixels[i + 2] = col.blue();
+        }
+    }
+    return output;
+}
+
+PnmImage applyContrast(const PnmImage &input, double factor) {
+    PnmImage output = input;
+    // linear contrast
+    for (auto &p: output.pixels) {
+        p = std::clamp((int) ((p - 127) * factor + 127), 0, 255);
+    }
     return output;
 }

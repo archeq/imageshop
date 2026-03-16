@@ -8,7 +8,7 @@
 #include <QDebug>
 #include <QFileDialog>
 #include <QMenuBar>
-
+#include <QInputDialog>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
@@ -39,6 +39,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     negativeAction = new QAction("Negative", this);
     desaturateAction = new QAction("Desaturate", this);
 
+    brightnessAction = new QAction("Brightness...", this);
+    saturationAction = new QAction("Saturation...", this);
+    contrastAction = new QAction("Contrast (Linear)...", this);
+
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -60,6 +64,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     toolsMenu->addAction(negativeAction);
     toolsMenu->addAction(desaturateAction);
+    toolsMenu->addAction(brightnessAction);
+    toolsMenu->addAction(saturationAction);
+    toolsMenu->addAction(contrastAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -111,6 +118,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(negativeAction, &QAction::triggered, this, &MainWindow::onNegative);
     connect(desaturateAction, &QAction::triggered, this, &MainWindow::onDesaturate);
+    connect(brightnessAction, &QAction::triggered, this, &MainWindow::onBrightness);
+    connect(saturationAction, &QAction::triggered, this, &MainWindow::onSaturation);
+    connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -377,7 +387,41 @@ void MainWindow::onNegative() {
 void MainWindow::onDesaturate() {
     if (currentImage.pixels.empty()) return;
 
-    saveImageState(); // Zapisujemy stan do Undo!
+    saveImageState(); // save the current state before applying the desaturation, so we can undo it later
     currentImage = applyDesaturation(currentImage);
-    displayCurrentImage(); // Odświeżamy
+    displayCurrentImage(); // refresh
+}
+
+
+void MainWindow::onBrightness() {
+    if (currentImage.pixels.empty()) return;
+    bool ok;
+    int delta = QInputDialog::getInt(this, "Brightness", "Add (-255 to 255):", 0, -255, 255, 10, &ok);
+    if (ok) {
+        saveImageState();
+        currentImage = applyBrightness(currentImage, delta);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onSaturation() {
+    if (currentImage.pixels.empty()) return;
+    bool ok;
+    double factor = QInputDialog::getDouble(this, "Saturation", "Multiplier (0.0 to 5.0):", 1.0, 0.0, 5.0, 2, &ok);
+    if (ok) {
+        saveImageState();
+        currentImage = applySaturation(currentImage, factor);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onContrast() {
+    if (currentImage.pixels.empty()) return;
+    bool ok;
+    double factor = QInputDialog::getDouble(this, "Contrast", "Multiplier (e.g. 1.5):", 1.0, 0.0, 5.0, 2, &ok);
+    if (ok) {
+        saveImageState();
+        currentImage = applyContrast(currentImage, factor);
+        displayCurrentImage();
+    }
 }
