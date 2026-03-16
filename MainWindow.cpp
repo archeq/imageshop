@@ -14,6 +14,7 @@
 #include <QDoubleSpinBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
+#include <QTimer>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
@@ -779,19 +780,29 @@ void MainWindow::onPowerContrast()
     mainLayout->addLayout(controlsLayout);
     mainLayout->addWidget(buttonBox);
 
+    auto* updateTimer = new QTimer(&dialog);
+    updateTimer->setSingleShot(true);
+    updateTimer->setInterval(150); // wait 150ms
+
     connect(slider, &QSlider::valueChanged, [&spinBox](int value)
     {
         spinBox->setValue(value / 100.0);
     });
 
-    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](double value)
+    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, updateTimer](double value)
     {
         slider->blockSignals(true);
         slider->setValue(static_cast<int>(value * 100));
         slider->blockSignals(false);
 
-        // applyPowerContrast
-        currentImage = applyPowerContrast(backupImage, value);
+        // start/restart timer after every slider change
+        updateTimer->start();
+    });
+
+    // when slider is stopped, start calculating
+    connect(updateTimer, &QTimer::timeout, [this, &backupImage, spinBox]()
+    {
+        currentImage = applyPowerContrast(backupImage, spinBox->value());
         displayCurrentImage();
     });
 
