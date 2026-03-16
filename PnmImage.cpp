@@ -245,22 +245,15 @@ PnmImage applyDesaturation(const PnmImage &input) {
     return output;
 }
 
-PnmImage applyBrightness(const PnmImage &input, int delta) {
+PnmImage applyBrightness(const PnmImage& input, int delta) {
     PnmImage output = input;
-    if (output.magicNumber == "P3" || output.magicNumber == "P6") {
-        for (size_t i = 0; i < output.pixels.size(); i += 3) {
-            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
-            int h, s, v;
-            col.getHsv(&h, &s, &v);
-            v = std::clamp(v + delta, 0, 255); // add brightness
-            col.setHsv(h, s, v);
-            output.pixels[i] = col.red();
-            output.pixels[i + 1] = col.green();
-            output.pixels[i + 2] = col.blue();
-        }
-    } else {
-        for (auto &p: output.pixels) { p = std::clamp((int) p + delta, 0, 255); }
+
+    // modify V in HSV
+    for (auto& pixel : output.pixels) {
+        int newVal = static_cast<int>(pixel) + delta;
+        pixel = static_cast<uint8_t>(std::clamp(newVal, 0, 255));
     }
+
     return output;
 }
 
