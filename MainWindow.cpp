@@ -695,8 +695,8 @@ void MainWindow::onLutTransform()
 void MainWindow::onAddImages()
 {
     if (currentImage.pixels.empty()) return;
-    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to ADD", "../images",
-                                                    "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to ADD", "../images",
+                                                          "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());
@@ -711,8 +711,8 @@ void MainWindow::onAddImages()
 void MainWindow::onSubtractImages()
 {
     if (currentImage.pixels.empty()) return;
-    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to SUBTRACT", "../images",
-                                                    "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to SUBTRACT", "../images",
+                                                          "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());
@@ -727,8 +727,8 @@ void MainWindow::onSubtractImages()
 void MainWindow::onMultiplyImages()
 {
     if (currentImage.pixels.empty()) return;
-    QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to MULTIPLY", "../images",
-                                                    "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
+    const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to MULTIPLY", "../images",
+                                                          "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());

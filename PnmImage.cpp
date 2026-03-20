@@ -188,8 +188,8 @@ void writePnm(const PnmImage& img, const std::string& filename)
     else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3")
     {
         // ascii
-        int channels = (img.magicNumber == "P3") ? 3 : 1;
-        unsigned int valuesPerRow = img.width * channels;
+        const int channels = (img.magicNumber == "P3") ? 3 : 1;
+        const unsigned int valuesPerRow = img.width * channels;
 
         for (unsigned int i = 0; i < img.pixels.size(); ++i)
         {
@@ -404,7 +404,7 @@ PnmImage applyPowerContrast(const PnmImage& input, double gamma)
     for (auto& p : output.pixels)
     {
         // normalize pixel to 0 to 1, power by gamma, and put back to 0-255
-        double normalized = p / 255.0;
+        const double normalized = p / 255.0;
         p = static_cast<uint8_t>(std::clamp(static_cast<int>(255.0 * std::pow(normalized, gamma)), 0, 255));
     }
     return output;
