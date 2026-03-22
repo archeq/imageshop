@@ -5,6 +5,7 @@
 #pragma once
 
 #include "PnmImage.h"
+#include "HistogramViewer.h"
 #include <QMainWindow>
 #include <QPushButton>
 #include <QLabel>
@@ -37,7 +38,10 @@ protected:
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 
-private slots: // configure slots
+private
+    slots: // configure slots
+    
+
     void onLoadButtonClicked();
 
     void onSaveButtonClicked();
@@ -65,6 +69,12 @@ private slots: // configure slots
     void onContrast();
 
     void onCurves();
+
+    void onShowHistogram();
+
+    void onStretchHistogram();
+
+    void onEqualizeHistogram();
 
     void onAddImages();
 
@@ -120,7 +130,12 @@ private:
     QAction *contrastAction;
 
     QAction *curvesAction;
+    QAction *showHistogramAction;
+    QAction *stretchHistAction;
+    QAction *equalizeHistAction;
     QAction *addAction;
     QAction *subtractAction;
     QAction *multiplyAction;
+
+    HistogramViewer *histogramViewer = nullptr;
 };

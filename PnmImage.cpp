@@ -363,3 +363,129 @@ PnmImage multiplyImages(const PnmImage &img1, const PnmImage &img2) {
     }
     return output;
 }
+
+PnmImage stretchHistogram(const PnmImage &input) {
+    PnmImage output = input;
+    if (output.pixels.empty()) return output;
+
+    const bool isColor = (output.magicNumber == "P3" || output.magicNumber == "P6");
+
+    uint8_t minVal = 255;
+    uint8_t maxVal = 0;
+
+    if (isColor) {
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h;
+            int s;
+            int v;
+            col.getHsv(&h, &s, &v);
+            minVal = std::min(minVal, static_cast<uint8_t>(v));
+            maxVal = std::max(maxVal, static_cast<uint8_t>(v));
+        }
+    } else {
+        for (const uint8_t p: output.pixels) {
+            minVal = std::min(minVal, p);
+            maxVal = std::max(maxVal, p);
+        }
+    }
+
+    if (minVal == maxVal) return output;
+
+    std::vector<int> lut(256);
+    for (int i = 0; i < 256; ++i) {
+        const int val = static_cast<int>(std::round(255.0 * (i - minVal) / (maxVal - minVal)));
+        lut[i] = std::clamp(val, 0, 255);
+    }
+
+    if (isColor) {
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h;
+            int s;
+            int v;
+            col.getHsv(&h, &s, &v);
+            col.setHsv(h, s, lut[v]);
+            output.pixels[i] = static_cast<uint8_t>(col.red());
+            output.pixels[i + 1] = static_cast<uint8_t>(col.green());
+            output.pixels[i + 2] = static_cast<uint8_t>(col.blue());
+        }
+    } else {
+        for (auto &p: output.pixels) {
+            p = static_cast<uint8_t>(lut[p]);
+        }
+    }
+
+    return output;
+}
+
+PnmImage equalizeHistogram(const PnmImage &input) {
+    PnmImage output = input;
+    if (output.pixels.empty()) return output;
+
+    const bool isColor = (output.magicNumber == "P3" || output.magicNumber == "P6");
+    std::vector<int> hist(256, 0);
+    std::vector<int> vChannel;
+
+    if (isColor) {
+        vChannel.reserve(output.pixels.size() / 3);
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h;
+            int s;
+            int v;
+            col.getHsv(&h, &s, &v);
+            hist[v]++;
+            vChannel.push_back(v);
+        }
+    } else {
+        for (const uint8_t p: output.pixels) {
+            hist[p]++;
+        }
+    }
+
+    std::vector<int> cdf(256, 0);
+    cdf[0] = hist[0];
+    for (int i = 1; i < 256; ++i) {
+        cdf[i] = cdf[i - 1] + hist[i];
+    }
+
+    const int totalPixels = isColor
+                                ? static_cast<int>(output.pixels.size() / 3)
+                                : static_cast<int>(output.pixels.size());
+    if (totalPixels <= 0) return output;
+
+    // F(v) = CDF(v) / N (normalized cumulative distribution in range 0..1)
+    std::vector<double> normalizedCdf(256, 0.0);
+    for (int i = 0; i < 256; ++i) {
+        normalizedCdf[i] = static_cast<double>(cdf[i]) / static_cast<double>(totalPixels);
+    }
+
+    // LUT for Y = F(X), scaled back to 8-bit domain [0, 255]
+    std::vector<int> lut(256);
+    for (int i = 0; i < 256; ++i) {
+        const int mapped = static_cast<int>(std::round(normalizedCdf[i] * 255.0));
+        lut[i] = std::clamp(mapped, 0, 255);
+    }
+
+    if (isColor) {
+        size_t vIndex = 0;
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h;
+            int s;
+            int v;
+            col.getHsv(&h, &s, &v);
+            col.setHsv(h, s, lut[vChannel[vIndex++]]);
+            output.pixels[i] = static_cast<uint8_t>(col.red());
+            output.pixels[i + 1] = static_cast<uint8_t>(col.green());
+            output.pixels[i + 2] = static_cast<uint8_t>(col.blue());
+        }
+    } else {
+        for (auto &p: output.pixels) {
+            p = static_cast<uint8_t>(lut[p]);
+        }
+    }
+
+    return output;
+}

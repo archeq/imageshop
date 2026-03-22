@@ -60,6 +60,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     curvesAction = new QAction("Curves...", this);
 
+    showHistogramAction = new QAction("Show Histogram...", this);
+    stretchHistAction = new QAction("Stretch Histogram", this);
+    equalizeHistAction = new QAction("Equalize Histogram", this);
+
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
@@ -77,6 +81,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     viewMenu->addAction(zoomInAction);
     viewMenu->addAction(zoomOutAction);
     viewMenu->addAction(zoomNormalAction);
+    viewMenu->addSeparator();
+    viewMenu->addAction(showHistogramAction);
 
     toolsMenu->addAction(negativeAction);
     toolsMenu->addAction(desaturateAction);
@@ -90,6 +96,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(subtractAction);
     toolsMenu->addAction(multiplyAction);
     toolsMenu->addAction(curvesAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(stretchHistAction);
+    toolsMenu->addAction(equalizeHistAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -147,6 +156,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
 
     connect(curvesAction, &QAction::triggered, this, &MainWindow::onCurves);
+    connect(showHistogramAction, &QAction::triggered, this, &MainWindow::onShowHistogram);
+    connect(stretchHistAction, &QAction::triggered, this, &MainWindow::onStretchHistogram);
+    connect(equalizeHistAction, &QAction::triggered, this, &MainWindow::onEqualizeHistogram);
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
     connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
     connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
@@ -373,6 +385,10 @@ void MainWindow::displayCurrentImage() {
 
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
     updateZoomUI();
+
+    if (histogramViewer != nullptr && histogramViewer->isVisible()) {
+        histogramViewer->updateImage(currentImage);
+    }
 }
 
 void MainWindow::fitImageToScreenOnOpen() {
@@ -689,6 +705,33 @@ void MainWindow::onCurves() {
         currentImage = backupImage;
         displayCurrentImage();
     }
+}
+
+void MainWindow::onShowHistogram() {
+    if (histogramViewer == nullptr) {
+        histogramViewer = new HistogramViewer(this);
+    }
+
+    histogramViewer->show();
+    histogramViewer->raise();
+    histogramViewer->activateWindow();
+    histogramViewer->updateImage(currentImage);
+}
+
+void MainWindow::onStretchHistogram() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = stretchHistogram(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onEqualizeHistogram() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = equalizeHistogram(currentImage);
+    displayCurrentImage();
 }
 
 void MainWindow::onAddImages() {

@@ -19,7 +19,9 @@ add_executable(imageshop main.cpp
         MainWindow.cpp
         MainWindow.h
         CurveEditor.cpp
-        CurveEditor.h)
+        CurveEditor.h
+        HistogramViewer.cpp
+        HistogramViewer.h)
 target_link_libraries(imageshop
         Qt::Core
         Qt::Gui
