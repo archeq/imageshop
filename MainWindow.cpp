@@ -50,7 +50,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     brightnessAction = new QAction("Adjust Brightness...", this);
     saturationAction = new QAction("Adjust Saturation...", this);
 
-    contrastAction = new QAction("Adjust Contrast (Linear)", this);
+    contrastAction = new QAction("Adjust Contrast...", this);
 
     lutAction = new QAction("LUT Transform (Demo)", this);
     addAction = new QAction("Add Image...", this);
@@ -79,11 +79,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(negativeAction);
     toolsMenu->addAction(desaturateAction);
     toolsMenu->addAction(brightnessAction);
-    toolsMenu->addAction(saturationAction);
-
-    toolsMenu->addSeparator();
-
     toolsMenu->addAction(contrastAction);
+    toolsMenu->addAction(saturationAction);
 
     toolsMenu->addSeparator();
 

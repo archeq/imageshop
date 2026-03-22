@@ -42,4 +42,3 @@ PnmImage addImages(const PnmImage &img1, const PnmImage &img2);
 PnmImage subtractImages(const PnmImage &img1, const PnmImage &img2);
 
 PnmImage multiplyImages(const PnmImage &img1, const PnmImage &img2);
-
