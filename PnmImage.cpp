@@ -292,17 +292,36 @@ PnmImage applyDesaturation(const PnmImage& input)
     return output;
 }
 
-PnmImage applyBrightness(const PnmImage& input, int delta)
-{
+PnmImage applyBrightness(const PnmImage &input, double gamma) {
     PnmImage output = input;
 
-    // modify V in HSV
-    for (auto& pixel : output.pixels)
-    {
-        int newVal = static_cast<int>(pixel) + delta;
-        pixel = static_cast<uint8_t>(std::clamp(newVal, 0, 255));
+    // precompute a gamma LUT (Look-Up Table) to speed up the processing
+    std::vector<int> gammaLut(256);
+    for (int i = 0; i < 256; ++i) {
+        const double normalized = i / 255.0;
+        gammaLut[i] = static_cast<int>(std::clamp(255.0 * std::pow(normalized, gamma), 0.0, 255.0));
     }
 
+    if (output.magicNumber == "P3" || output.magicNumber == "P6") {
+        // for colorful pixels - edit only V in HSV
+        for (size_t i = 0; i < output.pixels.size(); i += 3) {
+            QColor col(output.pixels[i], output.pixels[i + 1], output.pixels[i + 2]);
+            int h, s, v;
+            col.getHsv(&h, &s, &v);
+
+            v = gammaLut[v]; // power the brightness
+
+            col.setHsv(h, s, v);
+            output.pixels[i] = col.red();
+            output.pixels[i + 1] = col.green();
+            output.pixels[i + 2] = col.blue();
+        }
+    } else {
+        // for grayscale power the pixel directly
+        for (auto& pixel : output.pixels) {
+            pixel = gammaLut[pixel];
+        }
+    }
     return output;
 }
 
@@ -329,11 +348,29 @@ PnmImage applySaturation(const PnmImage& input, double factor)
 PnmImage applyContrast(const PnmImage& input, double factor)
 {
     PnmImage output = input;
-    // linear contrast
-    for (auto& p : output.pixels)
-    {
-        p = std::clamp((int)((p - 127) * factor + 127), 0, 255);
+
+    // Create LUT table
+    std::vector<int> sCurveLut(256);
+    for (int i = 0; i < 256; ++i) {
+        const double normalized = i / 255.0;
+        double blended;
+
+        if (factor < 1.0) {
+            blended = 0.5 + (normalized - 0.5) * factor;
+        } else {
+            // coos S-curve
+            const double sCurve = 0.5 - 0.5 * std::cos(M_PI * normalized);
+            blended = normalized + (sCurve - normalized) * (factor - 1.0);
+        }
+
+        sCurveLut[i] = static_cast<int>(std::clamp(255.0 * blended, 0.0, 255.0));
     }
+
+    // Apply contrast
+    for (auto& p : output.pixels) {
+        p = sCurveLut[p];
+    }
+
     return output;
 }
 
@@ -385,27 +422,3 @@ PnmImage multiplyImages(const PnmImage& img1, const PnmImage& img2)
     return output;
 }
 
-PnmImage applyLogContrast(const PnmImage& input)
-{
-    PnmImage output = input;
-    double c = 255.0 / std::log(256.0);
-
-    for (auto& p : output.pixels)
-    {
-        // T(r) = c * log(r + 1)
-        p = static_cast<uint8_t>(std::clamp(static_cast<int>(c * std::log(p + 1.0)), 0, 255));
-    }
-    return output;
-}
-
-PnmImage applyPowerContrast(const PnmImage& input, double gamma)
-{
-    PnmImage output = input;
-    for (auto& p : output.pixels)
-    {
-        // normalize pixel to 0 to 1, power by gamma, and put back to 0-255
-        const double normalized = p / 255.0;
-        p = static_cast<uint8_t>(std::clamp(static_cast<int>(255.0 * std::pow(normalized, gamma)), 0, 255));
-    }
-    return output;
-}

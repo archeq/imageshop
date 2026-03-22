@@ -73,10 +73,6 @@ private slots: // configure slots
 
     void onMultiplyImages();
 
-    void onLogContrast();
-
-    void onPowerContrast();
-
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -121,8 +117,6 @@ private:
     QAction* saturationAction;
 
     QAction* contrastAction;
-    QAction* logContrastAction;
-    QAction* powerContrastAction;
 
     QAction* lutAction;
     QAction* addAction;

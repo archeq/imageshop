@@ -50,8 +50,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     saturationAction = new QAction("Adjust Saturation...", this);
 
     contrastAction = new QAction("Adjust Contrast (Linear)", this);
-    logContrastAction = new QAction("Contrast (Logarithmic)", this);
-    powerContrastAction = new QAction("Contrast (Power/Gamma)...", this);
 
     lutAction = new QAction("LUT Transform (Demo)", this);
     addAction = new QAction("Add Image...", this);
@@ -85,8 +83,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     toolsMenu->addSeparator();
 
     toolsMenu->addAction(contrastAction);
-    toolsMenu->addAction(logContrastAction);
-    toolsMenu->addAction(powerContrastAction);
 
     toolsMenu->addSeparator();
 
@@ -149,8 +145,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(saturationAction, &QAction::triggered, this, &MainWindow::onSaturation);
 
     connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
-    connect(logContrastAction, &QAction::triggered, this, &MainWindow::onLogContrast);
-    connect(powerContrastAction, &QAction::triggered, this, &MainWindow::onPowerContrast);
 
     connect(lutAction, &QAction::triggered, this, &MainWindow::onLutTransform);
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
@@ -477,21 +471,21 @@ void MainWindow::onDesaturate()
 void MainWindow::onBrightness()
 {
     if (currentImage.pixels.empty()) return;
-
     PnmImage backupImage = currentImage;
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Adjust Brightness");
+    dialog.setWindowTitle("Adjust Brightness (Gamma)");
 
     auto* mainLayout = new QVBoxLayout(&dialog);
     auto* controlsLayout = new QHBoxLayout();
 
     auto* slider = new QSlider(Qt::Horizontal, &dialog);
-    slider->setRange(-255, 255);
+    slider->setRange(-100, 100);
     slider->setValue(0);
 
     auto* spinBox = new QSpinBox(&dialog);
-    spinBox->setRange(-255, 255);
+    spinBox->setRange(-100, 100);
+    spinBox->setSingleStep(1);
     spinBox->setValue(0);
 
     auto* resetBtn = new QPushButton("Reset", &dialog);
@@ -504,16 +498,30 @@ void MainWindow::onBrightness()
     mainLayout->addLayout(controlsLayout);
     mainLayout->addWidget(buttonBox);
 
+    auto *updateTimer = new QTimer(&dialog);
+    updateTimer->setSingleShot(true);
+    updateTimer->setInterval(150);
+
     connect(slider, &QSlider::valueChanged, spinBox, &QSpinBox::setValue);
 
-    connect(spinBox, &QSpinBox::valueChanged, [this, &slider, &backupImage](int value)
-    {
+    connect(spinBox, &QSpinBox::valueChanged, [this, &slider, updateTimer](int value) {
         slider->blockSignals(true);
         slider->setValue(value);
         slider->blockSignals(false);
+        updateTimer->start();
+    });
 
-        // calculate on every step of the slider
-        currentImage = applyBrightness(backupImage, value);
+    connect(updateTimer, &QTimer::timeout, [this, &backupImage, spinBox]() {
+        const int val = spinBox->value();
+        double gamma = 1.0;
+
+        if (val > 0) {
+            gamma = 1.0 - (val / 100.0) * 0.9;
+        } else if (val < 0) {
+            gamma = 1.0 + (std::abs(val) / 100.0) * 4.0;
+        }
+
+        currentImage = applyBrightness(backupImage, gamma);
         displayCurrentImage();
     });
 
@@ -527,9 +535,9 @@ void MainWindow::onBrightness()
 
     if (dialog.exec() == QDialog::Accepted)
     {
-        saveImageState(); // backupImage to history
-    }
-    else
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else
     {
         currentImage = backupImage;
         displayCurrentImage();
@@ -613,17 +621,17 @@ void MainWindow::onContrast()
     PnmImage backupImage = currentImage;
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Adjust Contrast");
+    dialog.setWindowTitle("Adjust Contrast (S-Curve)");
 
-    auto* mainLayout = new QVBoxLayout(&dialog);
+    auto *mainLayout = new QVBoxLayout(&dialog);
     auto* controlsLayout = new QHBoxLayout();
 
     auto* slider = new QSlider(Qt::Horizontal, &dialog);
-    slider->setRange(0, 500);
+    slider->setRange(0, 2000);
     slider->setValue(100);
 
     auto* spinBox = new QDoubleSpinBox(&dialog);
-    spinBox->setRange(0.0, 5.0);
+    spinBox->setRange(0.1, 20.0);
     spinBox->setSingleStep(0.1);
     spinBox->setValue(1.0);
 
@@ -637,13 +645,11 @@ void MainWindow::onContrast()
     mainLayout->addLayout(controlsLayout);
     mainLayout->addWidget(buttonBox);
 
-    connect(slider, &QSlider::valueChanged, [&spinBox](int value)
-    {
+    connect(slider, &QSlider::valueChanged, [&spinBox](const int value) {
         spinBox->setValue(value / 100.0);
     });
 
-    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](double value)
-    {
+    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](const double value) {
         slider->blockSignals(true);
         slider->setValue(static_cast<int>(value * 100));
         slider->blockSignals(false);
@@ -652,7 +658,6 @@ void MainWindow::onContrast()
         displayCurrentImage();
     });
 
-    // reset button
     connect(resetBtn, &QPushButton::clicked, [&slider, &spinBox]()
     {
         slider->setValue(100); // set back to default
@@ -740,88 +745,3 @@ void MainWindow::onMultiplyImages()
     }
 }
 
-void MainWindow::onLogContrast()
-{
-    if (currentImage.pixels.empty()) return;
-
-    saveImageState(); // put to history
-    currentImage = applyLogContrast(currentImage);
-    displayCurrentImage();
-}
-
-void MainWindow::onPowerContrast()
-{
-    if (currentImage.pixels.empty()) return;
-
-    PnmImage backupImage = currentImage;
-
-    QDialog dialog(this);
-    dialog.setWindowTitle("Adjust Power (Gamma) Contrast");
-
-    auto* mainLayout = new QVBoxLayout(&dialog);
-    auto* controlsLayout = new QHBoxLayout();
-
-    auto* slider = new QSlider(Qt::Horizontal, &dialog);
-    slider->setRange(10, 500); // Gamma from 0.1 to 5.0
-    slider->setValue(100); // default gamma = 1.0
-
-    auto* spinBox = new QDoubleSpinBox(&dialog);
-    spinBox->setRange(0.1, 5.0);
-    spinBox->setSingleStep(0.1);
-    spinBox->setValue(1.0);
-
-    auto* resetBtn = new QPushButton("Reset", &dialog);
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-
-    controlsLayout->addWidget(slider);
-    controlsLayout->addWidget(spinBox);
-    controlsLayout->addWidget(resetBtn);
-
-    mainLayout->addLayout(controlsLayout);
-    mainLayout->addWidget(buttonBox);
-
-    auto* updateTimer = new QTimer(&dialog);
-    updateTimer->setSingleShot(true);
-    updateTimer->setInterval(150); // wait 150ms
-
-    connect(slider, &QSlider::valueChanged, [&spinBox](int value)
-    {
-        spinBox->setValue(value / 100.0);
-    });
-
-    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, updateTimer](double value)
-    {
-        slider->blockSignals(true);
-        slider->setValue(static_cast<int>(value * 100));
-        slider->blockSignals(false);
-
-        // start/restart timer after every slider change
-        updateTimer->start();
-    });
-
-    // when slider is stopped, start calculating
-    connect(updateTimer, &QTimer::timeout, [this, &backupImage, spinBox]()
-    {
-        currentImage = applyPowerContrast(backupImage, spinBox->value());
-        displayCurrentImage();
-    });
-
-    connect(resetBtn, &QPushButton::clicked, [&slider]()
-    {
-        slider->setValue(100);
-    });
-
-    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-
-    if (dialog.exec() == QDialog::Accepted)
-    {
-        imageHistory.push_back(backupImage);
-        redoHistory.clear();
-    }
-    else
-    {
-        currentImage = backupImage;
-        displayCurrentImage();
-    }
-}

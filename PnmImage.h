@@ -28,7 +28,7 @@ PnmImage applyNegative(const PnmImage& input);
 
 PnmImage applyDesaturation(const PnmImage& input);
 
-PnmImage applyBrightness(const PnmImage& input, int delta);
+PnmImage applyBrightness(const PnmImage& input, double gamma);
 
 PnmImage applySaturation(const PnmImage& input, double factor);
 
@@ -44,6 +44,3 @@ PnmImage subtractImages(const PnmImage& img1, const PnmImage& img2);
 
 PnmImage multiplyImages(const PnmImage& img1, const PnmImage& img2);
 
-PnmImage applyLogContrast(const PnmImage& input);
-
-PnmImage applyPowerContrast(const PnmImage& input, double gamma);
