@@ -651,8 +651,7 @@ void MainWindow::onContrast() {
 }
 
 
-void MainWindow::onLutTransform()
-{
+void MainWindow::onLutTransform() {
     if (currentImage.pixels.empty()) return;
 
     const PnmImage backupImage = currentImage;
@@ -661,13 +660,13 @@ void MainWindow::onLutTransform()
     dialog.setWindowTitle("Curves (General Monochromatic Transformation)");
     dialog.resize(300, 350);
 
-    auto* layout = new QVBoxLayout(&dialog);
+    auto *layout = new QVBoxLayout(&dialog);
 
     // create and add the widget to the window
-    auto* curveEditor = new CurveEditor(&dialog);
+    auto *curveEditor = new CurveEditor(&dialog);
     curveEditor->setMinimumSize(256, 256); // graph size
 
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
     layout->addWidget(curveEditor);
     layout->addWidget(buttonBox);
