@@ -18,8 +18,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
-{
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
     this->setWindowTitle("ImageShop");
     this->resize(800, 600);
@@ -60,10 +59,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 
 
     // Menu setup
-    QMenu* fileMenu = this->menuBar()->addMenu("File");
-    QMenu* editMenu = this->menuBar()->addMenu("Edit");
-    QMenu* viewMenu = this->menuBar()->addMenu("View");
-    QMenu* toolsMenu = this->menuBar()->addMenu("Tools");
+    QMenu *fileMenu = this->menuBar()->addMenu("File");
+    QMenu *editMenu = this->menuBar()->addMenu("Edit");
+    QMenu *viewMenu = this->menuBar()->addMenu("View");
+    QMenu *toolsMenu = this->menuBar()->addMenu("Tools");
 
 
     fileMenu->addAction(openAction);
@@ -94,9 +93,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     toolsMenu->addAction(multiplyAction);
 
     // creating a central widget (container) for the main window
-    auto* centralWidget = new QWidget(this);
+    auto *centralWidget = new QWidget(this);
     this->setCentralWidget(centralWidget);
-    auto* layout = new QVBoxLayout(centralWidget);
+    auto *layout = new QVBoxLayout(centralWidget);
     // ^ creating a vertical layout manager to arrange child widgets in a vertical column
 
     // Widgets
@@ -154,8 +153,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
     connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
 }
 
-void MainWindow::onLoadButtonClicked()
-{
+void MainWindow::onLoadButtonClicked() {
     // opening a file dialog to let the user select an image file
     const QString fileName = QFileDialog::getOpenFileName(
         this, // our main window as the parent of the dialog
@@ -166,8 +164,7 @@ void MainWindow::onLoadButtonClicked()
 
     // handling the case when the user cancels the file dialog
     // (fileName will be empty)
-    if (fileName.isEmpty())
-    {
+    if (fileName.isEmpty()) {
         qDebug() << "File not found.";
         return;
     }
@@ -182,8 +179,7 @@ void MainWindow::onLoadButtonClicked()
 
     // check if the image was loaded successfully
     // (pixels vector is not empty)
-    if (currentImage.pixels.empty())
-    {
+    if (currentImage.pixels.empty()) {
         qDebug() << "Error: No pixels found.";
         return;
     }
@@ -197,13 +193,11 @@ void MainWindow::onLoadButtonClicked()
     fitImageToScreenOnOpen();
 }
 
-void MainWindow::onZoomIn()
-{
+void MainWindow::onZoomIn() {
     if (imageLabel->pixmap().isNull()) return;
 
     // prevent zooming in too much (arbitrary limit of 15000 pixels width)
-    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 1.25); nextWidth > 15000)
-    {
+    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 1.25); nextWidth > 15000) {
         return;
     }
 
@@ -211,13 +205,11 @@ void MainWindow::onZoomIn()
     updateZoomUI();
 }
 
-void MainWindow::onZoomOut()
-{
+void MainWindow::onZoomOut() {
     if (imageLabel->pixmap().isNull()) return;
 
     // prevent zooming out too much (arbitrary limit of 10 pixels width)
-    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 0.8); nextWidth < 10)
-    {
+    if (const int nextWidth = imageLabel->pixmap().width() * (currentScaleFactor * 0.8); nextWidth < 10) {
         return;
     }
 
@@ -225,14 +217,12 @@ void MainWindow::onZoomOut()
     updateZoomUI();
 }
 
-void MainWindow::onZoomNormal()
-{
+void MainWindow::onZoomNormal() {
     currentScaleFactor = 1.0; // back to 1:1
     updateZoomUI();
 }
 
-void MainWindow::updateZoomUI() const
-{
+void MainWindow::updateZoomUI() const {
     if (imageLabel->pixmap().isNull()) return;
 
     // change the size of the image label to reflect the current scale factor
@@ -243,24 +233,19 @@ void MainWindow::updateZoomUI() const
     statusZoomLabel->setText(QString::number(percent) + "%");
 }
 
-void MainWindow::onSaveButtonClicked()
-{
+void MainWindow::onSaveButtonClicked() {
     // if there is no image loaded (pixels vector is empty)
     // we should not proceed with saving
-    if (currentImage.pixels.empty())
-    {
+    if (currentImage.pixels.empty()) {
         qDebug() << "Error: No image loaded to save.";
         return;
     }
 
     // set the default file extension based on the magic number of the current image
     QString defaultExtension = ".ppm"; // colored by default
-    if (currentImage.magicNumber == "P1" || currentImage.magicNumber == "P4")
-    {
+    if (currentImage.magicNumber == "P1" || currentImage.magicNumber == "P4") {
         defaultExtension = ".pbm";
-    }
-    else if (currentImage.magicNumber == "P2" || currentImage.magicNumber == "P5")
-    {
+    } else if (currentImage.magicNumber == "P2" || currentImage.magicNumber == "P5") {
         defaultExtension = ".pgm";
     }
 
@@ -275,8 +260,7 @@ void MainWindow::onSaveButtonClicked()
     );
 
     // check if the user canceled the save dialog (fileName will be empty)
-    if (fileName.isEmpty())
-    {
+    if (fileName.isEmpty()) {
         qDebug() << "Canceled saving.";
         return;
     }
@@ -289,26 +273,19 @@ void MainWindow::onSaveButtonClicked()
     qDebug() << "Image was saved as:" << fileName;
 }
 
-void MainWindow::wheelEvent(QWheelEvent* event)
-{
+void MainWindow::wheelEvent(QWheelEvent *event) {
     // check if the Ctrl key is pressed during the wheel event
-    if (event->modifiers() & Qt::ControlModifier)
-    {
+    if (event->modifiers() & Qt::ControlModifier) {
         // if Ctrl is pressed, we want to zoom in/out instead of scrolling
-        if (event->angleDelta().y() > 0)
-        {
+        if (event->angleDelta().y() > 0) {
             onZoomIn();
-        }
-        else if (event->angleDelta().y() < 0)
-        {
+        } else if (event->angleDelta().y() < 0) {
             onZoomOut();
         }
 
         // accept the event to prevent it from being propagated further (which would cause the scroll area to scroll)
         event->accept();
-    }
-    else
-    {
+    } else {
         // if Ctrl is not pressed, we want the default scrolling behavior
         // so we call the base class implementation of wheelEvent
         QMainWindow::wheelEvent(event);
@@ -316,10 +293,8 @@ void MainWindow::wheelEvent(QWheelEvent* event)
 }
 
 // we want to change the cursor to an open hand when the spacebar is pressed (indicating that the user can click and drag to scroll)
-void MainWindow::keyPressEvent(QKeyEvent* event)
-{
-    if (event->key() == Qt::Key_Space && !event->isAutoRepeat())
-    {
+void MainWindow::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         isSpacePressed = true;
         imageLabel->setCursor(Qt::OpenHandCursor);
     }
@@ -327,10 +302,8 @@ void MainWindow::keyPressEvent(QKeyEvent* event)
 }
 
 // when the spacebar is released, we want to change the cursor back to the default
-void MainWindow::keyReleaseEvent(QKeyEvent* event)
-{
-    if (event->key() == Qt::Key_Space && !event->isAutoRepeat())
-    {
+void MainWindow::keyReleaseEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
         isSpacePressed = false;
         imageLabel->unsetCursor();
     }
@@ -338,16 +311,12 @@ void MainWindow::keyReleaseEvent(QKeyEvent* event)
 }
 
 
-bool MainWindow::eventFilter(QObject* obj, QEvent* event)
-{
-    if (obj == imageLabel)
-    {
+bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
+    if (obj == imageLabel) {
         // mouse events for panning the image when spacebar is pressed
-        if (event->type() == QEvent::MouseButtonPress)
-        {
-            if (const auto* mouseEvent = dynamic_cast<QMouseEvent*>(event);
-                isSpacePressed && mouseEvent->button() == Qt::LeftButton)
-            {
+        if (event->type() == QEvent::MouseButtonPress) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+                isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
                 imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging
@@ -356,11 +325,9 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
         }
 
         // mouse button release event to stop panning
-        else if (event->type() == QEvent::MouseButtonRelease)
-        {
-            if (const auto* mouseEvent = dynamic_cast<QMouseEvent*>(event);
-                mouseEvent->button() == Qt::LeftButton && isPanning)
-            {
+        else if (event->type() == QEvent::MouseButtonRelease) {
+            if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+                mouseEvent->button() == Qt::LeftButton && isPanning) {
                 isPanning = false;
                 imageLabel->setCursor(isSpacePressed ? Qt::OpenHandCursor : Qt::ArrowCursor);
                 return true;
@@ -368,11 +335,9 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
         }
 
         // mouse move event to handle the actual panning logic
-        else if (event->type() == QEvent::MouseMove)
-        {
-            const auto* mouseEvent = dynamic_cast<QMouseEvent*>(event);
-            if (isPanning)
-            {
+        else if (event->type() == QEvent::MouseMove) {
+            const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+            if (isPanning) {
                 // calculate how much the mouse has moved since the last position
                 const QPoint delta = mouseEvent->globalPosition().toPoint() - lastMousePos;
                 const int dx = delta.x();
@@ -392,17 +357,13 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* event)
     return QMainWindow::eventFilter(obj, event);
 }
 
-void MainWindow::displayCurrentImage()
-{
+void MainWindow::displayCurrentImage() {
     if (currentImage.pixels.empty()) return;
 
     QImage::Format qtFormat;
-    if (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3")
-    {
+    if (currentImage.magicNumber == "P6" || currentImage.magicNumber == "P3") {
         qtFormat = QImage::Format_RGB888;
-    }
-    else
-    {
+    } else {
         qtFormat = QImage::Format_Grayscale8;
     }
 
@@ -415,13 +376,11 @@ void MainWindow::displayCurrentImage()
     updateZoomUI();
 }
 
-void MainWindow::fitImageToScreenOnOpen()
-{
+void MainWindow::fitImageToScreenOnOpen() {
     if (imageLabel->pixmap().isNull()) return;
 
-    QScreen* currentScreen = screen();
-    if (currentScreen == nullptr)
-    {
+    QScreen *currentScreen = screen();
+    if (currentScreen == nullptr) {
         currentScreen = QGuiApplication::primaryScreen();
     }
     if (currentScreen == nullptr) return;
@@ -449,17 +408,14 @@ void MainWindow::fitImageToScreenOnOpen()
     updateZoomUI();
 }
 
-void MainWindow::saveImageState()
-{
+void MainWindow::saveImageState() {
     imageHistory.push_back(currentImage);
     redoHistory.clear(); // clear redo history when new changes made
 }
 
-void MainWindow::onUndo()
-{
+void MainWindow::onUndo() {
     // if empty -> return
-    if (imageHistory.empty())
-    {
+    if (imageHistory.empty()) {
         return;
     }
 
@@ -472,8 +428,7 @@ void MainWindow::onUndo()
     displayCurrentImage();
 }
 
-void MainWindow::onRedo()
-{
+void MainWindow::onRedo() {
     if (redoHistory.empty()) return;
 
     imageHistory.push_back(currentImage);
@@ -483,8 +438,7 @@ void MainWindow::onRedo()
     displayCurrentImage();
 }
 
-void MainWindow::onNegative()
-{
+void MainWindow::onNegative() {
     if (currentImage.pixels.empty()) return;
 
     saveImageState();
@@ -494,8 +448,7 @@ void MainWindow::onNegative()
     displayCurrentImage();
 }
 
-void MainWindow::onDesaturate()
-{
+void MainWindow::onDesaturate() {
     if (currentImage.pixels.empty()) return;
 
     saveImageState(); // save the current state before applying the desaturation, so we can undo it later
@@ -504,28 +457,27 @@ void MainWindow::onDesaturate()
 }
 
 
-void MainWindow::onBrightness()
-{
+void MainWindow::onBrightness() {
     if (currentImage.pixels.empty()) return;
     PnmImage backupImage = currentImage;
 
     QDialog dialog(this);
     dialog.setWindowTitle("Adjust Brightness (Gamma)");
 
-    auto* mainLayout = new QVBoxLayout(&dialog);
-    auto* controlsLayout = new QHBoxLayout();
+    auto *mainLayout = new QVBoxLayout(&dialog);
+    auto *controlsLayout = new QHBoxLayout();
 
-    auto* slider = new QSlider(Qt::Horizontal, &dialog);
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
     slider->setRange(-100, 100);
     slider->setValue(0);
 
-    auto* spinBox = new QSpinBox(&dialog);
+    auto *spinBox = new QSpinBox(&dialog);
     spinBox->setRange(-100, 100);
     spinBox->setSingleStep(1);
     spinBox->setValue(0);
 
-    auto* resetBtn = new QPushButton("Reset", &dialog);
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *resetBtn = new QPushButton("Reset", &dialog);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
     controlsLayout->addWidget(slider);
     controlsLayout->addWidget(spinBox);
@@ -561,28 +513,24 @@ void MainWindow::onBrightness()
         displayCurrentImage();
     });
 
-    connect(resetBtn, &QPushButton::clicked, [&slider]()
-    {
+    connect(resetBtn, &QPushButton::clicked, [&slider]() {
         slider->setValue(0);
     });
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
-    if (dialog.exec() == QDialog::Accepted)
-    {
+    if (dialog.exec() == QDialog::Accepted) {
         imageHistory.push_back(backupImage);
         redoHistory.clear();
-    } else
-    {
+    } else {
         currentImage = backupImage;
         displayCurrentImage();
     }
 }
 
 
-void MainWindow::onSaturation()
-{
+void MainWindow::onSaturation() {
     if (currentImage.pixels.empty()) return;
 
     // backup image
@@ -591,20 +539,20 @@ void MainWindow::onSaturation()
     QDialog dialog(this);
     dialog.setWindowTitle("Adjust Saturation");
 
-    auto* mainLayout = new QVBoxLayout(&dialog);
-    auto* controlsLayout = new QHBoxLayout();
+    auto *mainLayout = new QVBoxLayout(&dialog);
+    auto *controlsLayout = new QHBoxLayout();
 
-    auto* slider = new QSlider(Qt::Horizontal, &dialog);
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
     slider->setRange(0, 500); // 0.0 to 5.0
     slider->setValue(100); // default value
 
-    auto* spinBox = new QDoubleSpinBox(&dialog);
+    auto *spinBox = new QDoubleSpinBox(&dialog);
     spinBox->setRange(0.0, 5.0);
     spinBox->setSingleStep(0.1);
     spinBox->setValue(1.0);
 
-    auto* resetBtn = new QPushButton("Reset", &dialog);
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *resetBtn = new QPushButton("Reset", &dialog);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
     controlsLayout->addWidget(slider);
     controlsLayout->addWidget(spinBox);
@@ -613,13 +561,11 @@ void MainWindow::onSaturation()
     mainLayout->addLayout(controlsLayout);
     mainLayout->addWidget(buttonBox);
 
-    connect(slider, &QSlider::valueChanged, [&spinBox](int value)
-    {
+    connect(slider, &QSlider::valueChanged, [&spinBox](int value) {
         spinBox->setValue(value / 100.0);
     });
 
-    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](double value)
-    {
+    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, &backupImage](double value) {
         slider->blockSignals(true);
         slider->setValue(static_cast<int>(value * 100));
         slider->blockSignals(false);
@@ -628,8 +574,7 @@ void MainWindow::onSaturation()
         displayCurrentImage();
     });
 
-    connect(resetBtn, &QPushButton::clicked, [&slider]()
-    {
+    connect(resetBtn, &QPushButton::clicked, [&slider]() {
         slider->setValue(100); // reset to 1.0
     });
 
@@ -637,20 +582,16 @@ void MainWindow::onSaturation()
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
     // if window closed
-    if (dialog.exec() == QDialog::Accepted)
-    {
+    if (dialog.exec() == QDialog::Accepted) {
         imageHistory.push_back(backupImage);
         redoHistory.clear();
-    }
-    else
-    {
+    } else {
         currentImage = backupImage;
         displayCurrentImage();
     }
 }
 
-void MainWindow::onContrast()
-{
+void MainWindow::onContrast() {
     if (currentImage.pixels.empty()) return;
 
     // backup
@@ -660,19 +601,19 @@ void MainWindow::onContrast()
     dialog.setWindowTitle("Adjust Contrast (S-Curve)");
 
     auto *mainLayout = new QVBoxLayout(&dialog);
-    auto* controlsLayout = new QHBoxLayout();
+    auto *controlsLayout = new QHBoxLayout();
 
-    auto* slider = new QSlider(Qt::Horizontal, &dialog);
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
     slider->setRange(0, 2000);
     slider->setValue(100);
 
-    auto* spinBox = new QDoubleSpinBox(&dialog);
+    auto *spinBox = new QDoubleSpinBox(&dialog);
     spinBox->setRange(0.1, 20.0);
     spinBox->setSingleStep(0.1);
     spinBox->setValue(1.0);
 
-    auto* resetBtn = new QPushButton("Reset", &dialog);
-    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *resetBtn = new QPushButton("Reset", &dialog);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
     controlsLayout->addWidget(slider);
     controlsLayout->addWidget(spinBox);
@@ -694,35 +635,29 @@ void MainWindow::onContrast()
         displayCurrentImage();
     });
 
-    connect(resetBtn, &QPushButton::clicked, [&slider, &spinBox]()
-    {
+    connect(resetBtn, &QPushButton::clicked, [&slider, &spinBox]() {
         slider->setValue(100); // set back to default
     });
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
-    if (dialog.exec() == QDialog::Accepted)
-    {
+    if (dialog.exec() == QDialog::Accepted) {
         imageHistory.push_back(backupImage);
         redoHistory.clear();
-    }
-    else
-    {
+    } else {
         currentImage = backupImage;
         displayCurrentImage();
     }
 }
 
 
-void MainWindow::onLutTransform()
-{
+void MainWindow::onLutTransform() {
     if (currentImage.pixels.empty()) return;
 
     // create demo lut table
     std::vector<int> customLut(256);
-    for (int i = 0; i < 256; ++i)
-    {
+    for (int i = 0; i < 256; ++i) {
         if (i < 128) customLut[i] = i * 2; // values below 128 will be stretched to the range 0-255
         else customLut[i] = 255 - (i - 128) * 2;
         // values above 128 will be inverted and compressed to the range 128-255
@@ -733,51 +668,44 @@ void MainWindow::onLutTransform()
     displayCurrentImage();
 }
 
-void MainWindow::onAddImages()
-{
+void MainWindow::onAddImages() {
     if (currentImage.pixels.empty()) return;
     const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to ADD", "../images",
                                                           "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());
-    if (!img2.pixels.empty())
-    {
+    if (!img2.pixels.empty()) {
         saveImageState();
         currentImage = addImages(currentImage, img2);
         displayCurrentImage();
     }
 }
 
-void MainWindow::onSubtractImages()
-{
+void MainWindow::onSubtractImages() {
     if (currentImage.pixels.empty()) return;
     const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to SUBTRACT", "../images",
                                                           "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());
-    if (!img2.pixels.empty())
-    {
+    if (!img2.pixels.empty()) {
         saveImageState();
         currentImage = subtractImages(currentImage, img2);
         displayCurrentImage();
     }
 }
 
-void MainWindow::onMultiplyImages()
-{
+void MainWindow::onMultiplyImages() {
     if (currentImage.pixels.empty()) return;
     const QString fileName = QFileDialog::getOpenFileName(this, "Choose second image to MULTIPLY", "../images",
                                                           "PNM Images (*.pnm *.ppm *.pgm *.pbm)");
     if (fileName.isEmpty()) return;
 
     PnmImage img2 = readPnm(fileName.toStdString());
-    if (!img2.pixels.empty())
-    {
+    if (!img2.pixels.empty()) {
         saveImageState();
         currentImage = multiplyImages(currentImage, img2);
         displayCurrentImage();
     }
 }
-

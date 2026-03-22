@@ -19,24 +19,23 @@
 class QScrollArea;
 
 // inheriting from QMainWindow, which is the base class for all main application windows in Qt
-class MainWindow : public QMainWindow
-{
+class MainWindow : public QMainWindow {
     // macro required for all classes that define signals and slots in Qt
     Q_OBJECT
 
 public:
     // constructor of our MainWindow class
     // with an optional parent widget parameter (default is nullptr)
-    explicit MainWindow(QWidget* parent = nullptr);
+    explicit MainWindow(QWidget *parent = nullptr);
 
 protected:
-    void wheelEvent(QWheelEvent* event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
-    void keyPressEvent(QKeyEvent* event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
-    void keyReleaseEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
 
-    bool eventFilter(QObject* obj, QEvent* event) override;
+    bool eventFilter(QObject *obj, QEvent *event) override;
 
 private slots: // configure slots
     void onLoadButtonClicked();
@@ -76,21 +75,21 @@ private slots: // configure slots
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
-    QAction* openAction;
-    QAction* saveAction;
+    QAction *openAction;
+    QAction *saveAction;
 
-    QLabel* imageLabel;
+    QLabel *imageLabel;
 
-    QScrollArea* scrollArea;
+    QScrollArea *scrollArea;
 
     double currentScaleFactor = 1.0;
-    QLabel* statusFileLabel;
-    QLabel* statusZoomLabel;
-    QAction* zoomInAction;
-    QAction* zoomOutAction;
-    QAction* zoomNormalAction;
-    QPushButton* btnZoomIn;
-    QPushButton* btnZoomOut;
+    QLabel *statusFileLabel;
+    QLabel *statusZoomLabel;
+    QAction *zoomInAction;
+    QAction *zoomOutAction;
+    QAction *zoomNormalAction;
+    QPushButton *btnZoomIn;
+    QPushButton *btnZoomOut;
 
     PnmImage currentImage;
 
@@ -100,27 +99,28 @@ private:
 
     std::vector<PnmImage> imageHistory; // history stack
 
-    QAction* undoAction;
-    QAction* negativeAction;
+    QAction *undoAction;
+    QAction *negativeAction;
 
     // saves current image state to the history
     void saveImageState();
 
     std::vector<PnmImage> redoHistory;
-    QAction* redoAction;
+    QAction *redoAction;
 
     void displayCurrentImage();
+
     void fitImageToScreenOnOpen();
 
-    QAction* desaturateAction;
+    QAction *desaturateAction;
 
-    QAction* brightnessAction;
-    QAction* saturationAction;
+    QAction *brightnessAction;
+    QAction *saturationAction;
 
-    QAction* contrastAction;
+    QAction *contrastAction;
 
-    QAction* lutAction;
-    QAction* addAction;
-    QAction* subtractAction;
-    QAction* multiplyAction;
+    QAction *lutAction;
+    QAction *addAction;
+    QAction *subtractAction;
+    QAction *multiplyAction;
 };
