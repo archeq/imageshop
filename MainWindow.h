@@ -110,6 +110,7 @@ private:
     QAction* redoAction;
 
     void displayCurrentImage();
+    void fitImageToScreenOnOpen();
 
     QAction* desaturateAction;
 

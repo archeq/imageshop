@@ -15,6 +15,8 @@
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QTimer>
+#include <QGuiApplication>
+#include <QScreen>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent)
 {
@@ -191,8 +193,8 @@ void MainWindow::onLoadButtonClicked()
     const QFileInfo fileInfo(fileName);
     statusFileLabel->setText("File: " + fileInfo.fileName());
 
-    // put the image back to normal size when a new file is loaded
-    onZoomNormal();
+    // auto-fit window on open: 100% if it fits, otherwise scale down to screen bounds
+    fitImageToScreenOnOpen();
 }
 
 void MainWindow::onZoomIn()
@@ -410,6 +412,40 @@ void MainWindow::displayCurrentImage()
     const QImage qtImage(currentImage.pixels.data(), currentImage.width, currentImage.height, bytesPerLine, qtFormat);
 
     imageLabel->setPixmap(QPixmap::fromImage(qtImage));
+    updateZoomUI();
+}
+
+void MainWindow::fitImageToScreenOnOpen()
+{
+    if (imageLabel->pixmap().isNull()) return;
+
+    QScreen* currentScreen = screen();
+    if (currentScreen == nullptr)
+    {
+        currentScreen = QGuiApplication::primaryScreen();
+    }
+    if (currentScreen == nullptr) return;
+
+    const QSize imageSize = imageLabel->pixmap().size();
+    const QSize availableScreenSize = currentScreen->availableGeometry().size();
+
+    // Approximate window non-content area (frame + menu + status bar) using current geometry.
+    const int chromeWidth = std::max(0, width() - scrollArea->viewport()->width());
+    const int chromeHeight = std::max(0, height() - scrollArea->viewport()->height());
+
+    const int maxViewportWidth = std::max(100, availableScreenSize.width() - chromeWidth);
+    const int maxViewportHeight = std::max(100, availableScreenSize.height() - chromeHeight);
+
+    const double widthRatio = static_cast<double>(maxViewportWidth) / static_cast<double>(imageSize.width());
+    const double heightRatio = static_cast<double>(maxViewportHeight) / static_cast<double>(imageSize.height());
+    const double fitScale = std::min(1.0, std::min(widthRatio, heightRatio));
+
+    currentScaleFactor = fitScale;
+
+    const int targetWindowWidth = std::min(availableScreenSize.width(), imageSize.width() + chromeWidth);
+    const int targetWindowHeight = std::min(availableScreenSize.height(), imageSize.height() + chromeHeight);
+    resize(targetWindowWidth, targetWindowHeight);
+
     updateZoomUI();
 }
 
