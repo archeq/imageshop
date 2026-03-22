@@ -2,6 +2,7 @@
 // Created by arche on 8.03.2026.
 //
 
+#include "CurveEditor.h"
 #include "MainWindow.h"
 #include <QVBoxLayout>
 #include <QWidget>
@@ -17,6 +18,7 @@
 #include <QTimer>
 #include <QGuiApplication>
 #include <QScreen>
+
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
@@ -52,11 +54,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     contrastAction = new QAction("Adjust Contrast...", this);
 
-    lutAction = new QAction("LUT Transform (Demo)", this);
     addAction = new QAction("Add Image...", this);
     subtractAction = new QAction("Subtract Image...", this);
     multiplyAction = new QAction("Multiply Image...", this);
 
+    lutAction = new QAction("LUT Transform (Demo)", this);
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -84,10 +86,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     toolsMenu->addSeparator();
 
-    toolsMenu->addAction(lutAction);
     toolsMenu->addAction(addAction);
     toolsMenu->addAction(subtractAction);
     toolsMenu->addAction(multiplyAction);
+    toolsMenu->addAction(lutAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -649,20 +651,45 @@ void MainWindow::onContrast() {
 }
 
 
-void MainWindow::onLutTransform() {
+void MainWindow::onLutTransform()
+{
     if (currentImage.pixels.empty()) return;
 
-    // create demo lut table
-    std::vector<int> customLut(256);
-    for (int i = 0; i < 256; ++i) {
-        if (i < 128) customLut[i] = i * 2; // values below 128 will be stretched to the range 0-255
-        else customLut[i] = 255 - (i - 128) * 2;
-        // values above 128 will be inverted and compressed to the range 128-255
-    }
+    const PnmImage backupImage = currentImage;
 
-    saveImageState();
-    currentImage = applyLUT(currentImage, customLut);
-    displayCurrentImage();
+    QDialog dialog(this);
+    dialog.setWindowTitle("Curves (General Monochromatic Transformation)");
+    dialog.resize(300, 350);
+
+    auto* layout = new QVBoxLayout(&dialog);
+
+    // create and add the widget to the window
+    auto* curveEditor = new CurveEditor(&dialog);
+    curveEditor->setMinimumSize(256, 256); // graph size
+
+    auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addWidget(curveEditor);
+    layout->addWidget(buttonBox);
+
+    // connect the curveChanged signal from the curve editor to a lambda
+    // function that applies the LUT transformation to the image and updates the display
+    connect(curveEditor, &CurveEditor::curveChanged, [&]() {
+        const std::vector<int> customLut = curveEditor->getLut();
+        currentImage = applyLUT(backupImage, customLut);
+        displayCurrentImage();
+    });
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
 }
 
 void MainWindow::onAddImages() {

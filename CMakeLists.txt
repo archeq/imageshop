@@ -17,7 +17,9 @@ add_executable(imageshop main.cpp
         PnmImage.cpp
         PnmImage.h
         MainWindow.cpp
-        MainWindow.h)
+        MainWindow.h
+        CurveEditor.cpp
+        CurveEditor.h)
 target_link_libraries(imageshop
         Qt::Core
         Qt::Gui
