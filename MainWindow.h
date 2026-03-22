@@ -64,7 +64,7 @@ private slots: // configure slots
 
     void onContrast();
 
-    void onLutTransform();
+    void onCurves();
 
     void onAddImages();
 
@@ -119,7 +119,7 @@ private:
 
     QAction *contrastAction;
 
-    QAction *lutAction;
+    QAction *curvesAction;
     QAction *addAction;
     QAction *subtractAction;
     QAction *multiplyAction;

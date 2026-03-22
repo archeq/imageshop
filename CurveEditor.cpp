@@ -82,8 +82,8 @@ void CurveEditor::paintEvent(QPaintEvent *event) {
     // grid
     painter.setPen(QPen(Qt::lightGray, 1, Qt::DashLine));
     for (int i = 1; i < 4; ++i) {
-        int x = i * width() / 4;
-        int y = i * height() / 4;
+        const int x = i * width() / 4;
+        const int y = i * height() / 4;
         painter.drawLine(x, 0, x, height());
         painter.drawLine(0, y, width(), y);
     }
@@ -137,8 +137,8 @@ void CurveEditor::mouseMoveEvent(QMouseEvent *event) {
     } else if (m_dragIndex == static_cast<int>(m_points.size()) - 1) {
         p.setX(255);
     } else {
-        int minX = m_points[m_dragIndex - 1].x() + 1;
-        int maxX = m_points[m_dragIndex + 1].x() - 1;
+        const int minX = m_points[m_dragIndex - 1].x() + 1;
+        const int maxX = m_points[m_dragIndex + 1].x() - 1;
         p.setX(std::clamp(p.x(), minX, maxX));
     }
 

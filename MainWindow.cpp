@@ -58,7 +58,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     subtractAction = new QAction("Subtract Image...", this);
     multiplyAction = new QAction("Multiply Image...", this);
 
-    lutAction = new QAction("LUT Transform (Demo)", this);
+    curvesAction = new QAction("Curves...", this);
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -89,7 +89,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(addAction);
     toolsMenu->addAction(subtractAction);
     toolsMenu->addAction(multiplyAction);
-    toolsMenu->addAction(lutAction);
+    toolsMenu->addAction(curvesAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -146,7 +146,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     connect(contrastAction, &QAction::triggered, this, &MainWindow::onContrast);
 
-    connect(lutAction, &QAction::triggered, this, &MainWindow::onLutTransform);
+    connect(curvesAction, &QAction::triggered, this, &MainWindow::onCurves);
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
     connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
     connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
@@ -651,13 +651,13 @@ void MainWindow::onContrast() {
 }
 
 
-void MainWindow::onLutTransform() {
+void MainWindow::onCurves() {
     if (currentImage.pixels.empty()) return;
 
     const PnmImage backupImage = currentImage;
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Curves (General Monochromatic Transformation)");
+    dialog.setWindowTitle("Curves transformation");
     dialog.resize(300, 350);
 
     auto *layout = new QVBoxLayout(&dialog);
