@@ -318,7 +318,7 @@ PnmImage applyBrightness(const PnmImage &input, double gamma) {
         }
     } else {
         // for grayscale power the pixel directly
-        for (auto& pixel : output.pixels) {
+        for (auto &pixel: output.pixels) {
             pixel = gammaLut[pixel];
         }
     }
@@ -367,7 +367,7 @@ PnmImage applyContrast(const PnmImage& input, double factor)
     }
 
     // Apply contrast
-    for (auto& p : output.pixels) {
+    for (auto &p: output.pixels) {
         p = sCurveLut[p];
     }
 

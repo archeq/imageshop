@@ -28,7 +28,7 @@ PnmImage applyNegative(const PnmImage& input);
 
 PnmImage applyDesaturation(const PnmImage& input);
 
-PnmImage applyBrightness(const PnmImage& input, double gamma);
+PnmImage applyBrightness(const PnmImage &input, double gamma);
 
 PnmImage applySaturation(const PnmImage& input, double factor);
 
