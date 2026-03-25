@@ -718,6 +718,7 @@ void MainWindow::onShowHistogram() {
     histogramViewer->updateImage(currentImage);
 }
 
+
 void MainWindow::onStretchHistogram() {
     if (currentImage.pixels.empty()) return;
 

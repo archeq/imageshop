@@ -139,3 +139,6 @@ private:
 
     HistogramViewer *histogramViewer = nullptr;
 };
+
+
+

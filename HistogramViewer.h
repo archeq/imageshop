@@ -14,14 +14,21 @@ public:
     explicit HistogramCanvas(QWidget *parent = nullptr);
 
     void setData(const std::vector<int> &data, QColor color);
+    void setOverlayData(const std::vector<int> &gray, const std::vector<int> &red,
+                        const std::vector<int> &green, const std::vector<int> &blue);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
 
 private:
     std::vector<int> m_data;
+    std::vector<int> m_gray;
+    std::vector<int> m_red;
+    std::vector<int> m_green;
+    std::vector<int> m_blue;
     int m_maxFreq = 1;
     QColor m_color = Qt::black;
+    bool m_overlayMode = false;
 };
 
 class HistogramViewer : public QDialog {
