@@ -1,7 +1,7 @@
 #pragma once
 
+#include <QCheckBox>
 #include <QColor>
-#include <QComboBox>
 #include <QDialog>
 #include <QWidget>
 #include <vector>
@@ -14,8 +14,10 @@ public:
     explicit HistogramCanvas(QWidget *parent = nullptr);
 
     void setData(const std::vector<int> &data, QColor color);
+
     void setOverlayData(const std::vector<int> &gray, const std::vector<int> &red,
-                        const std::vector<int> &green, const std::vector<int> &blue);
+                        const std::vector<int> &green, const std::vector<int> &blue,
+                        bool showGray, bool showRed, bool showGreen, bool showBlue);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -29,6 +31,10 @@ private:
     int m_maxFreq = 1;
     QColor m_color = Qt::black;
     bool m_overlayMode = false;
+    bool m_showGray = true;
+    bool m_showRed = true;
+    bool m_showGreen = true;
+    bool m_showBlue = true;
 };
 
 class HistogramViewer : public QDialog {
@@ -43,15 +49,17 @@ private
     slots:
     
 
-    void onChannelChanged() const;
+    void onSelectionChanged() const;
 
 private:
-    QComboBox *m_channelSelector = nullptr;
+    QCheckBox *m_grayCheck = nullptr;
+    QCheckBox *m_redCheck = nullptr;
+    QCheckBox *m_greenCheck = nullptr;
+    QCheckBox *m_blueCheck = nullptr;
     HistogramCanvas *m_canvas = nullptr;
 
     std::vector<int> histR;
     std::vector<int> histG;
     std::vector<int> histB;
     std::vector<int> histGray;
-    bool isColor = false;
 };

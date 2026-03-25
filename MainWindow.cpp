@@ -4,7 +4,6 @@
 
 #include "CurveEditor.h"
 #include "MainWindow.h"
-#include <QVBoxLayout>
 #include <QWidget>
 #include <QDebug>
 #include <QFileDialog>
@@ -18,6 +17,12 @@
 #include <QTimer>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QStatusBar>
+#include <QWheelEvent>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QScrollBar>
+#include <QPushButton>
 
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -327,7 +332,10 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
         // mouse events for panning the image when spacebar is pressed
         if (event->type() == QEvent::MouseButtonPress) {
             if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
-                isSpacePressed && mouseEvent->button() == Qt::LeftButton) {
+                isSpacePressed &&mouseEvent
+            ->
+            button() == Qt::LeftButton
+            ) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
                 imageLabel->setCursor(Qt::ClosedHandCursor); // change cursor to closed hand when dragging

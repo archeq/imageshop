@@ -7,7 +7,6 @@
 
 #include <vector>
 #include <string>
-#include <cstdint>
 
 // image structure
 struct PnmImage {
@@ -46,4 +45,3 @@ PnmImage multiplyImages(const PnmImage &img1, const PnmImage &img2);
 PnmImage stretchHistogram(const PnmImage &input);
 
 PnmImage equalizeHistogram(const PnmImage &input);
-

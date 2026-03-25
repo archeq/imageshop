@@ -7,14 +7,8 @@
 #include "PnmImage.h"
 #include "HistogramViewer.h"
 #include <QMainWindow>
-#include <QPushButton>
 #include <QLabel>
 #include <QScrollArea>
-#include <QStatusBar>
-#include <QWheelEvent>
-#include <QKeyEvent>
-#include <QMouseEvent>
-#include <QScrollBar>
 
 
 class QScrollArea;
@@ -40,6 +34,8 @@ protected:
 
 private
     slots: // configure slots
+
+
     
 
     void onLoadButtonClicked();
@@ -139,6 +135,3 @@ private:
 
     HistogramViewer *histogramViewer = nullptr;
 };
-
-
-

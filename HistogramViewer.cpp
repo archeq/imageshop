@@ -24,19 +24,25 @@ void HistogramCanvas::setData(const std::vector<int> &data, QColor color) {
 }
 
 void HistogramCanvas::setOverlayData(const std::vector<int> &gray, const std::vector<int> &red,
-                                     const std::vector<int> &green, const std::vector<int> &blue) {
+                                     const std::vector<int> &green, const std::vector<int> &blue,
+                                     const bool showGray, const bool showRed, const bool showGreen,
+                                     const bool showBlue) {
     m_overlayMode = true;
     m_gray = gray;
     m_red = red;
     m_green = green;
     m_blue = blue;
+    m_showGray = showGray;
+    m_showRed = showRed;
+    m_showGreen = showGreen;
+    m_showBlue = showBlue;
 
     m_maxFreq = 1;
     for (int i = 0; i < 256; ++i) {
-        m_maxFreq = std::max(m_maxFreq, m_gray[i]);
-        m_maxFreq = std::max(m_maxFreq, m_red[i]);
-        m_maxFreq = std::max(m_maxFreq, m_green[i]);
-        m_maxFreq = std::max(m_maxFreq, m_blue[i]);
+        if (m_showGray) m_maxFreq = std::max(m_maxFreq, m_gray[i]);
+        if (m_showRed) m_maxFreq = std::max(m_maxFreq, m_red[i]);
+        if (m_showGreen) m_maxFreq = std::max(m_maxFreq, m_green[i]);
+        if (m_showBlue) m_maxFreq = std::max(m_maxFreq, m_blue[i]);
     }
 
     update();
@@ -64,26 +70,38 @@ void HistogramCanvas::paintEvent(QPaintEvent *event) {
         }
 
         const auto drawChannel = [&](const std::vector<int> &hist, const QColor &color) {
-            painter.setPen(QPen(color, 1));
-            QPainterPath path;
+            QPainterPath linePath;
 
             const double x0 = pad;
             const double y0 = pad + h - (static_cast<double>(hist[0]) / m_maxFreq) * h;
-            path.moveTo(x0, y0);
+            linePath.moveTo(x0, y0);
 
             for (int i = 1; i < 256; ++i) {
                 const double x = pad + (static_cast<double>(i) / 255.0) * w;
                 const double y = pad + h - (static_cast<double>(hist[i]) / m_maxFreq) * h;
-                path.lineTo(x, y);
+                linePath.lineTo(x, y);
             }
 
-            painter.drawPath(path);
+            QPainterPath fillPath = linePath;
+            fillPath.lineTo(pad + w, pad + h);
+            fillPath.lineTo(pad, pad + h);
+            fillPath.closeSubpath();
+
+            QColor fillColor = color;
+            fillColor.setAlpha(70);
+            painter.fillPath(fillPath, fillColor);
+
+            QColor strokeColor = color;
+            strokeColor.setAlpha(std::max(140, color.alpha()));
+            painter.setPen(QPen(strokeColor, 1.0));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(linePath);
         };
 
-        drawChannel(m_gray, QColor(60, 60, 60, 220));
-        drawChannel(m_red, QColor(255, 0, 0, 170));
-        drawChannel(m_green, QColor(0, 170, 0, 170));
-        drawChannel(m_blue, QColor(0, 90, 255, 170));
+        if (m_showGray) drawChannel(m_gray, QColor(60, 60, 60, 220));
+        if (m_showRed) drawChannel(m_red, QColor(255, 0, 0, 170));
+        if (m_showGreen) drawChannel(m_green, QColor(0, 170, 0, 170));
+        if (m_showBlue) drawChannel(m_blue, QColor(0, 90, 255, 170));
         return;
     }
 
@@ -104,20 +122,36 @@ void HistogramCanvas::paintEvent(QPaintEvent *event) {
 
 HistogramViewer::HistogramViewer(QWidget *parent) : QDialog(parent) {
     setWindowTitle("Histogram");
-    resize(400, 300);
+    resize(480, 340);
 
     auto *layout = new QVBoxLayout(this);
+    auto *checksLayout = new QHBoxLayout();
 
-    m_channelSelector = new QComboBox(this);
-    m_channelSelector->addItems({"RGB Average (Gray)", "Red", "Green", "Blue", "Overlay (Gray+R+G+B)"});
+    m_grayCheck = new QCheckBox("Gray", this);
+    m_redCheck = new QCheckBox("Red", this);
+    m_greenCheck = new QCheckBox("Green", this);
+    m_blueCheck = new QCheckBox("Blue", this);
+
+    m_grayCheck->setChecked(true);
+    m_redCheck->setChecked(true);
+    m_greenCheck->setChecked(true);
+    m_blueCheck->setChecked(true);
+
+    checksLayout->addWidget(m_grayCheck);
+    checksLayout->addWidget(m_redCheck);
+    checksLayout->addWidget(m_greenCheck);
+    checksLayout->addWidget(m_blueCheck);
+    checksLayout->addStretch(1);
 
     m_canvas = new HistogramCanvas(this);
 
-    layout->addWidget(m_channelSelector);
+    layout->addLayout(checksLayout);
     layout->addWidget(m_canvas, 1);
 
-    connect(m_channelSelector, qOverload<int>(&QComboBox::currentIndexChanged), this,
-            &HistogramViewer::onChannelChanged);
+    connect(m_grayCheck, &QCheckBox::toggled, this, &HistogramViewer::onSelectionChanged);
+    connect(m_redCheck, &QCheckBox::toggled, this, &HistogramViewer::onSelectionChanged);
+    connect(m_greenCheck, &QCheckBox::toggled, this, &HistogramViewer::onSelectionChanged);
+    connect(m_blueCheck, &QCheckBox::toggled, this, &HistogramViewer::onSelectionChanged);
 }
 
 void HistogramViewer::updateImage(const PnmImage &image) {
@@ -127,15 +161,27 @@ void HistogramViewer::updateImage(const PnmImage &image) {
     histGray.assign(256, 0);
 
     if (image.pixels.empty()) {
-        isColor = false;
-        m_channelSelector->setCurrentIndex(0);
-        m_channelSelector->setEnabled(false);
-        m_canvas->setData(histGray, Qt::black);
+        m_grayCheck->setEnabled(false);
+        m_redCheck->setEnabled(false);
+        m_greenCheck->setEnabled(false);
+        m_blueCheck->setEnabled(false);
+        m_canvas->setOverlayData(histGray, histR, histG, histB, false, false, false, false);
         return;
     }
 
-    isColor = (image.magicNumber == "P3" || image.magicNumber == "P6");
-    m_channelSelector->setEnabled(true);
+    const bool isColor = (image.magicNumber == "P3" || image.magicNumber == "P6");
+
+    m_grayCheck->setEnabled(true);
+    m_redCheck->setEnabled(isColor);
+    m_greenCheck->setEnabled(isColor);
+    m_blueCheck->setEnabled(isColor);
+
+    if (!isColor) {
+        m_grayCheck->setChecked(true);
+        m_redCheck->setChecked(false);
+        m_greenCheck->setChecked(false);
+        m_blueCheck->setChecked(false);
+    }
 
     if (isColor) {
         for (size_t i = 0; i < image.pixels.size(); i += 3) {
@@ -154,27 +200,21 @@ void HistogramViewer::updateImage(const PnmImage &image) {
     } else {
         for (const uint8_t p: image.pixels) {
             histGray[p]++;
-            histR[p]++;
-            histG[p]++;
-            histB[p]++;
         }
     }
 
-    onChannelChanged();
+    onSelectionChanged();
 }
 
-void HistogramViewer::onChannelChanged() const {
-    const int idx = m_channelSelector->currentIndex();
-
-    if (idx == 0) {
-        m_canvas->setData(histGray, Qt::black);
-    } else if (idx == 1) {
-        m_canvas->setData(histR, Qt::red);
-    } else if (idx == 2) {
-        m_canvas->setData(histG, Qt::green);
-    } else if (idx == 3) {
-        m_canvas->setData(histB, Qt::blue);
-    } else {
-        m_canvas->setOverlayData(histGray, histR, histG, histB);
-    }
+void HistogramViewer::onSelectionChanged() const {
+    m_canvas->setOverlayData(
+        histGray,
+        histR,
+        histG,
+        histB,
+        m_grayCheck->isChecked(),
+        m_redCheck->isChecked() && m_redCheck->isEnabled(),
+        m_greenCheck->isChecked() && m_greenCheck->isEnabled(),
+        m_blueCheck->isChecked() && m_blueCheck->isEnabled()
+    );
 }
