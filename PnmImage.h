@@ -45,3 +45,59 @@ PnmImage multiplyImages(const PnmImage &img1, const PnmImage &img2);
 PnmImage stretchHistogram(const PnmImage &input);
 
 PnmImage equalizeHistogram(const PnmImage &input);
+
+// --- CONVOLUTION FILTERS ---
+
+// Border handling modes
+enum class EdgeMode {
+    Repeat, // repeat edge pixels (usually best visual quality)
+    Null, // black border outside the image
+    Cyclic // wrap around (left side connects with right side)
+};
+
+// Class for defining a filter mask of arbitrary size
+class ConvolutionMask {
+public:
+    int width;
+    int height;
+    std::vector<double> data;
+
+    ConvolutionMask(int w, int h) : width(w), height(h), data(w * h, 0.0) {
+    }
+
+    // Convenient 2D element access
+    double &at(int x, int y) { return data[y * width + x]; }
+    [[nodiscard]] double get(int x, int y) const { return data[y * width + x]; }
+
+    // Computes mask weight (sum of all coefficients)
+    [[nodiscard]] double getWeight() const {
+        double sum = 0.0;
+        for (const double val: data) sum += val;
+        return sum;
+    }
+};
+
+// Mask generators
+ConvolutionMask getUniformBlurMask(int size);
+
+ConvolutionMask getGaussianBlurMask(int radius, double sigma);
+
+ConvolutionMask getSharpenMask();
+
+ConvolutionMask getLaplaceMask();
+
+ConvolutionMask getLogMask();
+
+// Edge masks (often require two masks: horizontal X and vertical Y)
+std::pair<ConvolutionMask, ConvolutionMask> getSobelMasks();
+
+std::pair<ConvolutionMask, ConvolutionMask> getPrewittMasks();
+
+std::pair<ConvolutionMask, ConvolutionMask> getRobertsMasks();
+
+// Convolution engine
+PnmImage applyConvolution(const PnmImage &input, const ConvolutionMask &mask, EdgeMode mode = EdgeMode::Repeat);
+
+// Engine for directional filters (Sobel, Prewitt, Roberts) -> computes sqrt(X^2 + Y^2)
+PnmImage applyDualConvolution(const PnmImage &input, const ConvolutionMask &maskX, const ConvolutionMask &maskY,
+                              EdgeMode mode = EdgeMode::Repeat);

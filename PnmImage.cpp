@@ -156,7 +156,8 @@ void writePnm(const PnmImage &img, const std::string &filename) {
 
     if (img.magicNumber == "P5" || img.magicNumber == "P6") {
         // cast the pixel data to char* and write it directly for binary formats
-        file.write(reinterpret_cast<const char *>(img.pixels.data()), img.pixels.size());
+        const auto byteCount = static_cast<std::streamsize>(img.pixels.size());
+        file.write(reinterpret_cast<const char *>(img.pixels.data()), byteCount);
     } else if (img.magicNumber == "P1" || img.magicNumber == "P2" || img.magicNumber == "P3") {
         // ascii
         const int channels = (img.magicNumber == "P3") ? 3 : 1;
@@ -488,4 +489,179 @@ PnmImage equalizeHistogram(const PnmImage &input) {
     }
 
     return output;
+}
+
+// --- SAFE PIXEL ACCESS (BORDER HANDLING) ---
+double getPixelSafe(const PnmImage &img, int x, int y, const int c, const int channels, const EdgeMode mode) {
+    const int width = static_cast<int>(img.width);
+    const int height = static_cast<int>(img.height);
+
+    if (x < 0 || x >= width || y < 0 || y >= height) {
+        if (mode == EdgeMode::Null) {
+            return 0.0; // Outside the image treat pixels as black
+        }
+        if (mode == EdgeMode::Repeat) {
+            x = std::clamp(x, 0, width - 1);
+            y = std::clamp(y, 0, height - 1);
+        } else if (mode == EdgeMode::Cyclic) {
+            x = (x % width + width) % width;
+            y = (y % height + height) % height;
+        }
+    }
+    return static_cast<double>(img.pixels[(y * img.width + x) * channels + c]);
+}
+
+// --- CONVOLUTION ENGINE ---
+PnmImage applyConvolution(const PnmImage &input, const ConvolutionMask &mask, const EdgeMode mode) {
+    if (input.pixels.empty()) return input;
+    PnmImage output = input;
+    const int channels = (input.magicNumber == "P3" || input.magicNumber == "P6") ? 3 : 1;
+
+    // 1. Compute mask weight (weight = sum(mask))
+    double weight = mask.getWeight();
+    if (std::abs(weight) < 0.0001) weight = 1.0; // Prevent division by zero
+
+    const int cx = mask.width / 2;
+    const int cy = mask.height / 2;
+
+    // 2. Slide the mask over every image pixel
+    for (int y = 0; y < static_cast<int>(input.height); ++y) {
+        for (int x = 0; x < static_cast<int>(input.width); ++x) {
+            for (int c = 0; c < channels; ++c) {
+                double accumulator = 0.0;
+
+                // Multiply neighborhood values by mask coefficients
+                for (int my = 0; my < mask.height; ++my) {
+                    for (int mx = 0; mx < mask.width; ++mx) {
+                        double pixelVal = getPixelSafe(input, x + mx - cx, y + my - cy, c, channels, mode);
+                        accumulator += pixelVal * mask.get(mx, my);
+                    }
+                }
+
+                // Normalize by weight and clamp to 0-255
+                accumulator /= weight;
+                output.pixels[(y * input.width + x) * channels + c] = static_cast<uint8_t>(std::clamp(
+                    accumulator, 0.0, 255.0));
+            }
+        }
+    }
+    return output;
+}
+
+// --- ENGINE FOR EDGE FILTERS (X and Y together) ---
+PnmImage applyDualConvolution(const PnmImage &input, const ConvolutionMask &maskX, const ConvolutionMask &maskY,
+                              const EdgeMode mode) {
+    if (input.pixels.empty()) return input;
+    PnmImage output = input;
+    const int channels = (input.magicNumber == "P3" || input.magicNumber == "P6") ? 3 : 1;
+
+    const int cxX = maskX.width / 2;
+    const int cyX = maskX.height / 2;
+    const int cxY = maskY.width / 2;
+    const int cyY = maskY.height / 2;
+
+    for (int y = 0; y < static_cast<int>(input.height); ++y) {
+        for (int x = 0; x < static_cast<int>(input.width); ++x) {
+            for (int c = 0; c < channels; ++c) {
+                double accX = 0.0, accY = 0.0;
+
+                for (int my = 0; my < maskX.height; ++my) {
+                    for (int mx = 0; mx < maskX.width; ++mx) {
+                        double p = getPixelSafe(input, x + mx - cxX, y + my - cyX, c, channels, mode);
+                        accX += p * maskX.get(mx, my);
+                    }
+                }
+                for (int my = 0; my < maskY.height; ++my) {
+                    for (int mx = 0; mx < maskY.width; ++mx) {
+                        const double p = getPixelSafe(input, x + mx - cxY, y + my - cyY, c, channels, mode);
+                        accY += p * maskY.get(mx, my);
+                    }
+                }
+
+                // Resulting edge gradient = sqrt(X^2 + Y^2)
+                double magnitude = std::sqrt(accX * accX + accY * accY);
+                output.pixels[(y * input.width + x) * channels + c] = static_cast<uint8_t>(std::clamp(
+                    magnitude, 0.0, 255.0));
+            }
+        }
+    }
+    return output;
+}
+
+// Mask generators
+
+ConvolutionMask getUniformBlurMask(int size) {
+    ConvolutionMask mask(size, size);
+    for (int i = 0; i < size * size; ++i) mask.data[i] = 1.0;
+    return mask;
+}
+
+ConvolutionMask getGaussianBlurMask(const int radius, const double sigma) {
+    const int size = 2 * radius + 1;
+    ConvolutionMask mask(size, size);
+    const int cx = radius;
+    const int cy = radius;
+
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            const double distanceSq = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+            // 2D Gaussian formula
+            mask.at(x, y) = std::exp(-distanceSq / (2.0 * sigma * sigma)) / (2.0 * M_PI * sigma * sigma);
+        }
+    }
+    return mask;
+}
+
+ConvolutionMask getSharpenMask() {
+    ConvolutionMask mask(3, 3);
+    mask.data = {
+        0, -1,  0,
+       -1,  5, -1,
+        0, -1,  0
+   };
+    return mask;
+}
+
+ConvolutionMask getLaplaceMask() {
+    ConvolutionMask mask(3, 3);
+    mask.data = {
+        0, -1,  0,
+       -1,  4, -1,
+        0, -1,  0
+   };
+    return mask;
+}
+
+ConvolutionMask getLogMask() {
+    // Laplacian of Gaussian (LoG) 5x5
+    ConvolutionMask mask(5, 5);
+    mask.data = {
+        0,  0, -1,  0,  0,
+        0, -1, -2, -1,  0,
+       -1, -2, 16, -2, -1,
+        0, -1, -2, -1,  0,
+        0,  0, -1,  0,  0
+   };
+    return mask;
+}
+
+std::pair<ConvolutionMask, ConvolutionMask> getSobelMasks() {
+    ConvolutionMask x(3, 3), y(3, 3);
+    x.data = { -1, 0, 1, -2, 0, 2, -1, 0, 1 };
+    y.data = { -1, -2, -1, 0, 0, 0, 1, 2, 1 };
+    return {x, y};
+}
+
+std::pair<ConvolutionMask, ConvolutionMask> getPrewittMasks() {
+    ConvolutionMask x(3, 3), y(3, 3);
+    x.data = { -1, 0, 1, -1, 0, 1, -1, 0, 1 };
+    y.data = { -1, -1, -1, 0, 0, 0, 1, 1, 1 };
+    return {x, y};
+}
+
+std::pair<ConvolutionMask, ConvolutionMask> getRobertsMasks() {
+    ConvolutionMask x(2, 2), y(2, 2);
+    x.data = { 1, 0, 0, -1 };
+    y.data = { 0, 1, -1, 0 };
+    return {x, y};
 }
