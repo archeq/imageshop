@@ -25,6 +25,7 @@
 #include <QPushButton>
 #include <QFormLayout>
 #include <QComboBox>
+#include <QHeaderView>
 
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -73,6 +74,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     blurUniformAction = new QAction("Uniform Blur...", this);
     blurGaussianAction = new QAction("Gaussian Blur...", this);
+    customFilterAction = new QAction("Custom Filter...", this);
     sharpenAction = new QAction("Sharpen", this);
     edgeDetectionAction = new QAction("Edge Detection...", this);
 
@@ -112,6 +114,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(stretchHistAction);
     toolsMenu->addAction(equalizeHistAction);
 
+    filterMenu->addAction(customFilterAction);
+    filterMenu->addSeparator();
     filterMenu->addAction(blurUniformAction);
     filterMenu->addAction(blurGaussianAction);
     filterMenu->addSeparator();
@@ -182,6 +186,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
     connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
 
+    connect(customFilterAction, &QAction::triggered, this, &MainWindow::onCustomFilter);
     connect(blurUniformAction, &QAction::triggered, this, &MainWindow::onBlurUniform);
     connect(blurGaussianAction, &QAction::triggered, this, &MainWindow::onBlurGaussian);
     connect(sharpenAction, &QAction::triggered, this, &MainWindow::onSharpen);
@@ -906,10 +911,139 @@ void MainWindow::onBlurGaussian() {
 
 void MainWindow::onSharpen() {
     if (currentImage.pixels.empty()) return;
-    saveImageState();
-    // Sharpening is a simple pointwise operation, so we apply it immediately without a preview dialog
-    currentImage = applyConvolution(currentImage, getSharpenMask(), EdgeMode::Repeat);
-    displayCurrentImage();
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Sharpen Image");
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
+    slider->setRange(1, 50);
+    slider->setValue(10);
+
+    auto *spinBox = new QDoubleSpinBox(&dialog);
+    spinBox->setRange(0.1, 5.0);
+    spinBox->setSingleStep(0.1);
+    spinBox->setValue(1.0);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addWidget(new QLabel("Sharpen Amount:", &dialog));
+    layout->addWidget(slider);
+    layout->addWidget(spinBox);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(150);
+
+    connect(slider, &QSlider::valueChanged, [&spinBox](int val) {
+        spinBox->setValue(val / 10.0);
+    });
+
+    connect(spinBox, &QDoubleSpinBox::valueChanged, [this, &slider, timer](double val) {
+        slider->blockSignals(true);
+        slider->setValue(static_cast<int>(val * 10.0));
+        slider->blockSignals(false);
+        timer->start();
+    });
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, spinBox]() {
+        currentImage = applyConvolution(backupImage, getSharpenMask(spinBox->value()), EdgeMode::Repeat);
+        displayCurrentImage();
+    });
+
+    timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onCustomFilter() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Custom Convolution Matrix");
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *sizeLayout = new QHBoxLayout();
+    sizeLayout->addWidget(new QLabel("Mask Size (odd):", &dialog));
+    auto *spinSize = new QSpinBox(&dialog);
+    spinSize->setRange(3, 15);
+    spinSize->setSingleStep(2);
+    spinSize->setValue(3);
+    sizeLayout->addWidget(spinSize);
+    layout->addLayout(sizeLayout);
+
+    auto *table = new QTableWidget(3, 3, &dialog);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->verticalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+
+    auto initTable = [table](int size) {
+        table->setRowCount(size);
+        table->setColumnCount(size);
+        for (int i = 0; i < size; ++i) {
+            for (int j = 0; j < size; ++j) {
+                if (!table->item(i, j)) {
+                    table->setItem(i, j, new QTableWidgetItem("0"));
+                }
+            }
+        }
+        table->item(size / 2, size / 2)->setText("1");
+    };
+    initTable(3);
+
+    connect(spinSize, &QSpinBox::valueChanged, [spinSize, &initTable](int size) {
+        if (size % 2 == 0) {
+            spinSize->blockSignals(true);
+            spinSize->setValue(size + 1);
+            spinSize->blockSignals(false);
+            return;
+        }
+        initTable(size);
+    });
+
+    layout->addWidget(table);
+
+    auto *btnApplyPreview = new QPushButton("Apply / Preview", &dialog);
+    layout->addWidget(btnApplyPreview);
+
+    connect(btnApplyPreview, &QPushButton::clicked, [this, &backupImage, table, spinSize]() {
+        const int size = spinSize->value();
+        ConvolutionMask customMask(size, size);
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                const QTableWidgetItem *item = table->item(y, x);
+                customMask.at(x, y) = item ? item->text().toDouble() : 0.0;
+            }
+        }
+
+        currentImage = applyConvolution(backupImage, customMask, EdgeMode::Repeat);
+        displayCurrentImage();
+    });
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttonBox);
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
 }
 
 void MainWindow::onEdgeDetection() {

@@ -9,6 +9,7 @@
 #include <QMainWindow>
 #include <QLabel>
 #include <QScrollArea>
+#include <QTableWidget>
 
 
 class QScrollArea;
@@ -79,6 +80,8 @@ slots: // configure slots
 
     void onBlurGaussian();
 
+    void onCustomFilter();
+
     void onSharpen();
 
     void onEdgeDetection();
@@ -143,6 +146,7 @@ private:
     // filters
     QAction *blurUniformAction;
     QAction *blurGaussianAction;
+    QAction *customFilterAction;
     QAction *sharpenAction;
     QAction *edgeDetectionAction;
 };

@@ -82,7 +82,7 @@ ConvolutionMask getUniformBlurMask(int size);
 
 ConvolutionMask getGaussianBlurMask(int radius, double sigma);
 
-ConvolutionMask getSharpenMask();
+ConvolutionMask getSharpenMask(double amount);
 
 ConvolutionMask getLaplaceMask();
 

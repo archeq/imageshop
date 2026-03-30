@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <QColor>
 #include <cmath>
+#include <thread>
 
 
 void skipComments(std::ifstream &file) {
@@ -524,27 +525,48 @@ PnmImage applyConvolution(const PnmImage &input, const ConvolutionMask &mask, co
     const int cx = mask.width / 2;
     const int cy = mask.height / 2;
 
-    // 2. Slide the mask over every image pixel
-    for (int y = 0; y < static_cast<int>(input.height); ++y) {
-        for (int x = 0; x < static_cast<int>(input.width); ++x) {
-            for (int c = 0; c < channels; ++c) {
-                double accumulator = 0.0;
+    const int imageWidth = static_cast<int>(input.width);
+    const int imageHeight = static_cast<int>(input.height);
+    int numThreads = static_cast<int>(std::thread::hardware_concurrency());
+    if (numThreads <= 0) numThreads = 4;
+    numThreads = std::max(1, std::min(numThreads, imageHeight));
 
-                // Multiply neighborhood values by mask coefficients
-                for (int my = 0; my < mask.height; ++my) {
-                    for (int mx = 0; mx < mask.width; ++mx) {
-                        double pixelVal = getPixelSafe(input, x + mx - cx, y + my - cy, c, channels, mode);
-                        accumulator += pixelVal * mask.get(mx, my);
+    const int chunkSize = (imageHeight + numThreads - 1) / numThreads;
+    std::vector<std::thread> threads;
+    threads.reserve(numThreads);
+
+    for (int t = 0; t < numThreads; ++t) {
+        const int startY = t * chunkSize;
+        if (startY >= imageHeight) break;
+        const int endY = std::min(imageHeight, startY + chunkSize);
+
+        threads.emplace_back([&, startY, endY]() {
+            for (int y = startY; y < endY; ++y) {
+                for (int x = 0; x < imageWidth; ++x) {
+                    for (int c = 0; c < channels; ++c) {
+                        double accumulator = 0.0;
+                        for (int my = 0; my < mask.height; ++my) {
+                            for (int mx = 0; mx < mask.width; ++mx) {
+                                const double pixelVal = getPixelSafe(input, x + mx - cx, y + my - cy, c, channels,
+                                                                     mode);
+                                accumulator += pixelVal * mask.get(mx, my);
+                            }
+                        }
+
+                        accumulator /= weight;
+                        const size_t idx = (static_cast<size_t>(y) * input.width + static_cast<size_t>(x)) *
+                                           static_cast<size_t>(channels) + static_cast<size_t>(c);
+                        output.pixels[idx] = static_cast<uint8_t>(std::clamp(accumulator, 0.0, 255.0));
                     }
                 }
-
-                // Normalize by weight and clamp to 0-255
-                accumulator /= weight;
-                output.pixels[(y * input.width + x) * channels + c] = static_cast<uint8_t>(std::clamp(
-                    accumulator, 0.0, 255.0));
             }
-        }
+        });
     }
+
+    for (auto &th: threads) {
+        if (th.joinable()) th.join();
+    }
+
     return output;
 }
 
@@ -612,12 +634,12 @@ ConvolutionMask getGaussianBlurMask(const int radius, const double sigma) {
     return mask;
 }
 
-ConvolutionMask getSharpenMask() {
+ConvolutionMask getSharpenMask(const double amount) {
     ConvolutionMask mask(3, 3);
     mask.data = {
-        0, -1, 0,
-        -1, 5, -1,
-        0, -1, 0
+        0, -amount, 0,
+        -amount, 1 + 4 * amount, -amount,
+        0, -amount, 0
     };
     return mask;
 }
