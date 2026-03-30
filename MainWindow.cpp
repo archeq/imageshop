@@ -23,6 +23,8 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QPushButton>
+#include <QFormLayout>
+#include <QComboBox>
 
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -69,12 +71,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     stretchHistAction = new QAction("Stretch Histogram", this);
     equalizeHistAction = new QAction("Equalize Histogram", this);
 
+    blurUniformAction = new QAction("Uniform Blur...", this);
+    blurGaussianAction = new QAction("Gaussian Blur...", this);
+    sharpenAction = new QAction("Sharpen", this);
+    edgeDetectionAction = new QAction("Edge Detection...", this);
+
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
     QMenu *viewMenu = this->menuBar()->addMenu("View");
     QMenu *toolsMenu = this->menuBar()->addMenu("Tools");
-
+    QMenu *filterMenu = this->menuBar()->addMenu("Filters");
 
     fileMenu->addAction(openAction);
     fileMenu->addSeparator();
@@ -104,6 +111,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addSeparator();
     toolsMenu->addAction(stretchHistAction);
     toolsMenu->addAction(equalizeHistAction);
+
+    filterMenu->addAction(blurUniformAction);
+    filterMenu->addAction(blurGaussianAction);
+    filterMenu->addSeparator();
+    filterMenu->addAction(sharpenAction);
+    filterMenu->addSeparator();
+    filterMenu->addAction(edgeDetectionAction);
 
     // creating a central widget (container) for the main window
     auto *centralWidget = new QWidget(this);
@@ -167,6 +181,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddImages);
     connect(subtractAction, &QAction::triggered, this, &MainWindow::onSubtractImages);
     connect(multiplyAction, &QAction::triggered, this, &MainWindow::onMultiplyImages);
+
+    connect(blurUniformAction, &QAction::triggered, this, &MainWindow::onBlurUniform);
+    connect(blurGaussianAction, &QAction::triggered, this, &MainWindow::onBlurGaussian);
+    connect(sharpenAction, &QAction::triggered, this, &MainWindow::onSharpen);
+    connect(edgeDetectionAction, &QAction::triggered, this, &MainWindow::onEdgeDetection);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -332,9 +351,9 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
         // mouse events for panning the image when spacebar is pressed
         if (event->type() == QEvent::MouseButtonPress) {
             if (const auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
-                isSpacePressed &&mouseEvent
-            ->
-            button() == Qt::LeftButton
+                isSpacePressed && mouseEvent
+                ->
+                button() == Qt::LeftButton
             ) {
                 isPanning = true;
                 lastMousePos = mouseEvent->globalPosition().toPoint();
@@ -781,6 +800,170 @@ void MainWindow::onMultiplyImages() {
     if (!img2.pixels.empty()) {
         saveImageState();
         currentImage = multiplyImages(currentImage, img2);
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onBlurUniform() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Uniform Blur");
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
+    slider->setRange(1, 15); // Radius from 1 to 15
+    slider->setValue(1);
+
+    auto *label = new QLabel("Radius: 1 (Size: 3x3)", &dialog);
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addWidget(label);
+    layout->addWidget(slider);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(200);
+
+    connect(slider, &QSlider::valueChanged, [&label, timer](int val) {
+        label->setText(QString("Radius: %1 (Size: %2x%2)").arg(val).arg(2 * val + 1));
+        timer->start();
+    });
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, slider]() {
+        const int radius = slider->value();
+        currentImage = applyConvolution(backupImage, getUniformBlurMask(2 * radius + 1), EdgeMode::Repeat);
+        displayCurrentImage();
+    });
+
+    // Force initial preview
+    timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onBlurGaussian() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Gaussian Blur");
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *spinRadius = new QSpinBox(&dialog);
+    spinRadius->setRange(1, 15);
+    spinRadius->setValue(2);
+
+    auto *spinSigma = new QDoubleSpinBox(&dialog);
+    spinSigma->setRange(0.1, 10.0);
+    spinSigma->setSingleStep(0.1);
+    spinSigma->setValue(1.0);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addRow("Radius:", spinRadius);
+    layout->addRow("Sigma (Variance):", spinSigma);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(200);
+
+    auto updateTrigger = [timer]() { timer->start(); };
+    connect(spinRadius, &QSpinBox::valueChanged, updateTrigger);
+    connect(spinSigma, &QDoubleSpinBox::valueChanged, updateTrigger);
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, spinRadius, spinSigma]() {
+        currentImage = applyConvolution(backupImage, getGaussianBlurMask(spinRadius->value(), spinSigma->value()),
+                                        EdgeMode::Repeat);
+        displayCurrentImage();
+    });
+
+    timer->start(); // Initial preview
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onSharpen() {
+    if (currentImage.pixels.empty()) return;
+    saveImageState();
+    // Sharpening is a simple pointwise operation, so we apply it immediately without a preview dialog
+    currentImage = applyConvolution(currentImage, getSharpenMask(), EdgeMode::Repeat);
+    displayCurrentImage();
+}
+
+void MainWindow::onEdgeDetection() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Edge Detection");
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *combo = new QComboBox(&dialog);
+    combo->addItems({"Sobel", "Prewitt", "Roberts", "Laplace", "LoG (Laplacian of Gaussian)"});
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addWidget(new QLabel("Select Algorithm:", &dialog));
+    layout->addWidget(combo);
+    layout->addWidget(buttonBox);
+
+    auto applyFilter = [this, &backupImage, combo]() {
+        int idx = combo->currentIndex();
+        if (idx == 0) {
+            // Sobel
+            auto [fst, snd] = getSobelMasks();
+            currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
+        } else if (idx == 1) {
+            // Prewitt
+            auto [fst, snd] = getPrewittMasks();
+            currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
+        } else if (idx == 2) {
+            // Roberts
+            auto [fst, snd] = getRobertsMasks();
+            currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
+        } else if (idx == 3) {
+            // Laplace
+            currentImage = applyConvolution(backupImage, getLaplaceMask(), EdgeMode::Repeat);
+        } else if (idx == 4) {
+            // LoG
+            currentImage = applyConvolution(backupImage, getLogMask(), EdgeMode::Repeat);
+        }
+        displayCurrentImage();
+    };
+
+    connect(combo, &QComboBox::currentIndexChanged, applyFilter);
+    applyFilter(); // Force preview for first option (Sobel)
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
         displayCurrentImage();
     }
 }

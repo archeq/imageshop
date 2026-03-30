@@ -33,10 +33,7 @@ protected:
     bool eventFilter(QObject *obj, QEvent *event) override;
 
 private
-    slots: // configure slots
-
-
-    
+slots: // configure slots
 
     void onLoadButtonClicked();
 
@@ -77,6 +74,14 @@ private
     void onSubtractImages();
 
     void onMultiplyImages();
+
+    void onBlurUniform();
+
+    void onBlurGaussian();
+
+    void onSharpen();
+
+    void onEdgeDetection();
 
 private:
     // Declaring widgets as private members of the MainWindow class
@@ -134,4 +139,10 @@ private:
     QAction *multiplyAction;
 
     HistogramViewer *histogramViewer = nullptr;
+
+    // filters
+    QAction *blurUniformAction;
+    QAction *blurGaussianAction;
+    QAction *sharpenAction;
+    QAction *edgeDetectionAction;
 };
