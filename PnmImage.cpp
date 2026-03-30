@@ -615,20 +615,20 @@ ConvolutionMask getGaussianBlurMask(const int radius, const double sigma) {
 ConvolutionMask getSharpenMask() {
     ConvolutionMask mask(3, 3);
     mask.data = {
-        0, -1,  0,
-       -1,  5, -1,
-        0, -1,  0
-   };
+        0, -1, 0,
+        -1, 5, -1,
+        0, -1, 0
+    };
     return mask;
 }
 
 ConvolutionMask getLaplaceMask() {
     ConvolutionMask mask(3, 3);
     mask.data = {
-        0, -1,  0,
-       -1,  4, -1,
-        0, -1,  0
-   };
+        0, -1, 0,
+        -1, 4, -1,
+        0, -1, 0
+    };
     return mask;
 }
 
@@ -636,32 +636,32 @@ ConvolutionMask getLogMask() {
     // Laplacian of Gaussian (LoG) 5x5
     ConvolutionMask mask(5, 5);
     mask.data = {
-        0,  0, -1,  0,  0,
-        0, -1, -2, -1,  0,
-       -1, -2, 16, -2, -1,
-        0, -1, -2, -1,  0,
-        0,  0, -1,  0,  0
-   };
+        0, 0, -1, 0, 0,
+        0, -1, -2, -1, 0,
+        -1, -2, 16, -2, -1,
+        0, -1, -2, -1, 0,
+        0, 0, -1, 0, 0
+    };
     return mask;
 }
 
 std::pair<ConvolutionMask, ConvolutionMask> getSobelMasks() {
     ConvolutionMask x(3, 3), y(3, 3);
-    x.data = { -1, 0, 1, -2, 0, 2, -1, 0, 1 };
-    y.data = { -1, -2, -1, 0, 0, 0, 1, 2, 1 };
+    x.data = {-1, 0, 1, -2, 0, 2, -1, 0, 1};
+    y.data = {-1, -2, -1, 0, 0, 0, 1, 2, 1};
     return {x, y};
 }
 
 std::pair<ConvolutionMask, ConvolutionMask> getPrewittMasks() {
     ConvolutionMask x(3, 3), y(3, 3);
-    x.data = { -1, 0, 1, -1, 0, 1, -1, 0, 1 };
-    y.data = { -1, -1, -1, 0, 0, 0, 1, 1, 1 };
+    x.data = {-1, 0, 1, -1, 0, 1, -1, 0, 1};
+    y.data = {-1, -1, -1, 0, 0, 0, 1, 1, 1};
     return {x, y};
 }
 
 std::pair<ConvolutionMask, ConvolutionMask> getRobertsMasks() {
     ConvolutionMask x(2, 2), y(2, 2);
-    x.data = { 1, 0, 0, -1 };
-    y.data = { 0, 1, -1, 0 };
+    x.data = {1, 0, 0, -1};
+    y.data = {0, 1, -1, 0};
     return {x, y};
 }
