@@ -530,7 +530,7 @@ namespace {
         return img.pixels[(y * w + x) * channels];
     }
 
-    void setBinaryPixel(PnmImage &img, int idx, int channels, unsigned char value) {
+    void setBinaryPixel(PnmImage &img, const int idx, const int channels, const unsigned char value) {
         if (channels == 1) {
             img.pixels[idx] = value;
             return;
