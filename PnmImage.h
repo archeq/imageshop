@@ -46,6 +46,16 @@ PnmImage stretchHistogram(const PnmImage &input);
 
 PnmImage equalizeHistogram(const PnmImage &input);
 
+PnmImage applyManualBinarization(const PnmImage &img, int threshold);
+
+PnmImage applyGradientBinarization(const PnmImage &img);
+
+PnmImage applyIterativeBinarization(const PnmImage &img);
+
+PnmImage applyOtsuBinarization(const PnmImage &img);
+
+PnmImage applyNiblackBinarization(const PnmImage &img, int windowSize, double a);
+
 // --- CONVOLUTION FILTERS ---
 
 // Border handling modes

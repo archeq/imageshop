@@ -504,6 +504,257 @@ PnmImage equalizeHistogram(const PnmImage &input) {
     return output;
 }
 
+namespace {
+    bool isColorImage(const PnmImage &img) {
+        return img.magicNumber == "P3" || img.magicNumber == "P6";
+    }
+
+    int imageChannels(const PnmImage &img) {
+        return isColorImage(img) ? 3 : 1;
+    }
+
+    PnmImage prepareForBinarization(const PnmImage &img) {
+        return isColorImage(img) ? applyDesaturation(img) : img;
+    }
+
+    int clampToByte(const int value) {
+        return std::clamp(value, 0, 255);
+    }
+
+    unsigned char getGrayPixelClamped(const PnmImage &img, int x, int y) {
+        const int w = static_cast<int>(img.width);
+        const int h = static_cast<int>(img.height);
+        x = std::clamp(x, 0, w - 1);
+        y = std::clamp(y, 0, h - 1);
+        const int channels = imageChannels(img);
+        return img.pixels[(y * w + x) * channels];
+    }
+
+    void setBinaryPixel(PnmImage &img, int idx, int channels, unsigned char value) {
+        if (channels == 1) {
+            img.pixels[idx] = value;
+            return;
+        }
+        const int base = idx * channels;
+        img.pixels[base] = value;
+        img.pixels[base + 1] = value;
+        img.pixels[base + 2] = value;
+    }
+}
+
+PnmImage applyManualBinarization(const PnmImage &img, int threshold) {
+    PnmImage output = prepareForBinarization(img);
+    if (output.pixels.empty()) return output;
+
+    const int t = clampToByte(threshold);
+    const int channels = imageChannels(output);
+    const int totalPixels = static_cast<int>(output.width * output.height);
+
+    for (int i = 0; i < totalPixels; ++i) {
+        const int intensity = output.pixels[i * channels];
+        const unsigned char bw = (intensity < t) ? 0 : 255;
+        setBinaryPixel(output, i, channels, bw);
+    }
+
+    return output;
+}
+
+PnmImage applyGradientBinarization(const PnmImage &img) {
+    PnmImage output = prepareForBinarization(img);
+    if (output.pixels.empty()) return output;
+
+    const int w = static_cast<int>(output.width);
+    const int h = static_cast<int>(output.height);
+    const int channels = imageChannels(output);
+
+    double weightedSum = 0.0;
+    double weightTotal = 0.0;
+
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const int gx = static_cast<int>(getGrayPixelClamped(output, x + 1, y)) -
+                           static_cast<int>(getGrayPixelClamped(output, x - 1, y));
+            const int gy = static_cast<int>(getGrayPixelClamped(output, x, y + 1)) -
+                           static_cast<int>(getGrayPixelClamped(output, x, y - 1));
+            const double weight = static_cast<double>(std::max(std::abs(gx), std::abs(gy)));
+            const double intensity = static_cast<double>(getGrayPixelClamped(output, x, y));
+            weightedSum += weight * intensity;
+            weightTotal += weight;
+        }
+    }
+
+    const int threshold = (weightTotal > 0.0)
+                              ? static_cast<int>(std::round(weightedSum / weightTotal))
+                              : 128;
+
+    const int totalPixels = static_cast<int>(output.width * output.height);
+    for (int i = 0; i < totalPixels; ++i) {
+        const int intensity = output.pixels[i * channels];
+        const unsigned char bw = (intensity < threshold) ? 0 : 255;
+        setBinaryPixel(output, i, channels, bw);
+    }
+
+    return output;
+}
+
+PnmImage applyIterativeBinarization(const PnmImage &img) {
+    PnmImage output = prepareForBinarization(img);
+    if (output.pixels.empty()) return output;
+
+    const int channels = imageChannels(output);
+    const int totalPixels = static_cast<int>(output.width * output.height);
+
+    int threshold = 128;
+    constexpr int maxIterations = 100;
+    for (int iter = 0; iter < maxIterations; ++iter) {
+        long long sum0 = 0;
+        long long sum1 = 0;
+        int count0 = 0;
+        int count1 = 0;
+
+        for (int i = 0; i < totalPixels; ++i) {
+            const int intensity = output.pixels[i * channels];
+            if (intensity < threshold) {
+                sum0 += intensity;
+                ++count0;
+            } else {
+                sum1 += intensity;
+                ++count1;
+            }
+        }
+
+        if (count0 == 0 || count1 == 0) break;
+
+        const double mu0 = static_cast<double>(sum0) / static_cast<double>(count0);
+        const double mu1 = static_cast<double>(sum1) / static_cast<double>(count1);
+        const int newThreshold = static_cast<int>(std::round((mu0 + mu1) / 2.0));
+
+        if (newThreshold == threshold) break;
+        threshold = newThreshold;
+    }
+
+    for (int i = 0; i < totalPixels; ++i) {
+        const int intensity = output.pixels[i * channels];
+        const unsigned char bw = (intensity < threshold) ? 0 : 255;
+        setBinaryPixel(output, i, channels, bw);
+    }
+
+    return output;
+}
+
+PnmImage applyOtsuBinarization(const PnmImage &img) {
+    PnmImage output = prepareForBinarization(img);
+    if (output.pixels.empty()) return output;
+
+    const int channels = imageChannels(output);
+    const int totalPixels = static_cast<int>(output.width * output.height);
+
+    std::vector<int> histogram(256, 0);
+    for (int i = 0; i < totalPixels; ++i) {
+        histogram[output.pixels[i * channels]]++;
+    }
+
+    double sumAll = 0.0;
+    for (int i = 0; i < 256; ++i) {
+        sumAll += static_cast<double>(i * histogram[i]);
+    }
+
+    double sumBackground = 0.0;
+    int weightBackground = 0;
+    double maxVariance = -1.0;
+    int bestThreshold = 0;
+
+    for (int t = 0; t < 256; ++t) {
+        weightBackground += histogram[t];
+        if (weightBackground == 0) continue;
+
+        const int weightForeground = totalPixels - weightBackground;
+        if (weightForeground == 0) break;
+
+        sumBackground += static_cast<double>(t * histogram[t]);
+        const double mu0 = sumBackground / static_cast<double>(weightBackground);
+        const double mu1 = (sumAll - sumBackground) / static_cast<double>(weightForeground);
+        const double p0 = static_cast<double>(weightBackground) / static_cast<double>(totalPixels);
+        const double p1 = static_cast<double>(weightForeground) / static_cast<double>(totalPixels);
+        const double variance = p0 * p1 * (mu0 - mu1) * (mu0 - mu1);
+
+        if (variance > maxVariance) {
+            maxVariance = variance;
+            bestThreshold = t;
+        }
+    }
+
+    for (int i = 0; i < totalPixels; ++i) {
+        const int intensity = output.pixels[i * channels];
+        const unsigned char bw = (intensity < bestThreshold) ? 0 : 255;
+        setBinaryPixel(output, i, channels, bw);
+    }
+
+    return output;
+}
+
+PnmImage applyNiblackBinarization(const PnmImage &img, int windowSize, double a) {
+    PnmImage output = prepareForBinarization(img);
+    if (output.pixels.empty()) return output;
+
+    if (windowSize < 3) windowSize = 3;
+    if (windowSize % 2 == 0) windowSize += 1;
+
+    const int w = static_cast<int>(output.width);
+    const int h = static_cast<int>(output.height);
+    const int channels = imageChannels(output);
+    const int radius = windowSize / 2;
+
+    std::vector<double> integral((w + 1) * (h + 1), 0.0);
+    std::vector<double> integralSq((w + 1) * (h + 1), 0.0);
+
+    for (int y = 1; y <= h; ++y) {
+        double rowSum = 0.0;
+        double rowSqSum = 0.0;
+        for (int x = 1; x <= w; ++x) {
+            const double v = static_cast<double>(output.pixels[((y - 1) * w + (x - 1)) * channels]);
+            rowSum += v;
+            rowSqSum += v * v;
+            const int idx = y * (w + 1) + x;
+            integral[idx] = integral[idx - (w + 1)] + rowSum;
+            integralSq[idx] = integralSq[idx - (w + 1)] + rowSqSum;
+        }
+    }
+
+    PnmImage result = output;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const int x0 = std::max(0, x - radius);
+            const int y0 = std::max(0, y - radius);
+            const int x1 = std::min(w - 1, x + radius);
+            const int y1 = std::min(h - 1, y + radius);
+
+            const int ax = x0;
+            const int ay = y0;
+            const int bx = x1 + 1;
+            const int by = y1 + 1;
+            const int area = (x1 - x0 + 1) * (y1 - y0 + 1);
+
+            const double sum = integral[by * (w + 1) + bx] - integral[ay * (w + 1) + bx] -
+                               integral[by * (w + 1) + ax] + integral[ay * (w + 1) + ax];
+            const double sumSq = integralSq[by * (w + 1) + bx] - integralSq[ay * (w + 1) + bx] -
+                                 integralSq[by * (w + 1) + ax] + integralSq[ay * (w + 1) + ax];
+
+            const double mean = sum / static_cast<double>(area);
+            const double variance = std::max(0.0, sumSq / static_cast<double>(area) - mean * mean);
+            const double sigma = std::sqrt(variance);
+            const double threshold = mean + a * sigma;
+
+            const int pixelIdx = y * w + x;
+            const int intensity = output.pixels[pixelIdx * channels];
+            const unsigned char bw = (static_cast<double>(intensity) < threshold) ? 0 : 255;
+            setBinaryPixel(result, pixelIdx, channels, bw);
+        }
+    }
+
+    return result;
+}
+
 // --- SAFE PIXEL ACCESS (BORDER HANDLING) ---
 double getPixelSafe(const PnmImage &img, int x, int y, const int c, const int channels, const EdgeMode mode) {
     const int width = static_cast<int>(img.width);
