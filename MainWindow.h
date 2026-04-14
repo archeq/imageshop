@@ -86,6 +86,16 @@ slots: // configure slots
 
     void onEdgeDetection();
 
+    void onBinarizeManual();
+
+    void onBinarizeGradient();
+
+    void onBinarizeIterative();
+
+    void onBinarizeOtsu();
+
+    void onBinarizeNiblack();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -149,4 +159,10 @@ private:
     QAction *customFilterAction;
     QAction *sharpenAction;
     QAction *edgeDetectionAction;
+
+    QAction *binarizeManualAction;
+    QAction *binarizeGradientAction;
+    QAction *binarizeIterativeAction;
+    QAction *binarizeOtsuAction;
+    QAction *binarizeNiblackAction;
 };

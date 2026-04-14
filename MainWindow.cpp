@@ -11,6 +11,7 @@
 #include <QInputDialog>
 #include <QDialog>
 #include <QSlider>
+#include <QSpinBox>
 #include <QDoubleSpinBox>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -78,6 +79,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     sharpenAction = new QAction("Sharpen", this);
     edgeDetectionAction = new QAction("Edge Detection...", this);
 
+    binarizeManualAction = new QAction("Manual...", this);
+    binarizeGradientAction = new QAction("Gradient (Auto)", this);
+    binarizeIterativeAction = new QAction("Iterative Bimodal (Auto)", this);
+    binarizeOtsuAction = new QAction("Otsu (Auto)", this);
+    binarizeNiblackAction = new QAction("Niblack...", this);
+
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
@@ -110,9 +117,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(subtractAction);
     toolsMenu->addAction(multiplyAction);
     toolsMenu->addAction(curvesAction);
+
     toolsMenu->addSeparator();
+
     toolsMenu->addAction(stretchHistAction);
     toolsMenu->addAction(equalizeHistAction);
+
+    toolsMenu->addSeparator();
+
+    toolsMenu->addAction(binarizeManualAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(binarizeGradientAction);
+    toolsMenu->addAction(binarizeIterativeAction);
+    toolsMenu->addAction(binarizeOtsuAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(binarizeNiblackAction);
 
     filterMenu->addAction(customFilterAction);
     filterMenu->addSeparator();
@@ -191,6 +210,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(blurGaussianAction, &QAction::triggered, this, &MainWindow::onBlurGaussian);
     connect(sharpenAction, &QAction::triggered, this, &MainWindow::onSharpen);
     connect(edgeDetectionAction, &QAction::triggered, this, &MainWindow::onEdgeDetection);
+
+    connect(binarizeManualAction, &QAction::triggered, this, &MainWindow::onBinarizeManual);
+    connect(binarizeGradientAction, &QAction::triggered, this, &MainWindow::onBinarizeGradient);
+    connect(binarizeIterativeAction, &QAction::triggered, this, &MainWindow::onBinarizeIterative);
+    connect(binarizeOtsuAction, &QAction::triggered, this, &MainWindow::onBinarizeOtsu);
+    connect(binarizeNiblackAction, &QAction::triggered, this, &MainWindow::onBinarizeNiblack);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -1089,6 +1114,146 @@ void MainWindow::onEdgeDetection() {
 
     connect(combo, &QComboBox::currentIndexChanged, applyFilter);
     applyFilter(); // Force preview for first option (Sobel)
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onBinarizeManual() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Manual Binarization");
+
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *slider = new QSlider(Qt::Horizontal, &dialog);
+    slider->setRange(0, 255);
+    slider->setValue(128);
+
+    auto *spinBox = new QSpinBox(&dialog);
+    spinBox->setRange(0, 255);
+    spinBox->setValue(128);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(new QLabel("Threshold:", &dialog));
+    layout->addWidget(slider);
+    layout->addWidget(spinBox);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(120);
+
+    connect(slider, &QSlider::valueChanged, spinBox, &QSpinBox::setValue);
+    connect(spinBox, &QSpinBox::valueChanged, [slider, timer](int value) {
+        slider->blockSignals(true);
+        slider->setValue(value);
+        slider->blockSignals(false);
+        timer->start();
+    });
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, spinBox]() {
+        currentImage = applyManualBinarization(backupImage, spinBox->value());
+        displayCurrentImage();
+    });
+
+    timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onBinarizeGradient() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyGradientBinarization(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onBinarizeIterative() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyIterativeBinarization(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onBinarizeOtsu() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyOtsuBinarization(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onBinarizeNiblack() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Niblack Binarization");
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *windowSpin = new QSpinBox(&dialog);
+    windowSpin->setRange(3, 51);
+    windowSpin->setSingleStep(2);
+    windowSpin->setValue(15);
+
+    auto *aSpin = new QDoubleSpinBox(&dialog);
+    aSpin->setRange(-1.0, 0.0);
+    aSpin->setSingleStep(0.05);
+    aSpin->setDecimals(2);
+    aSpin->setValue(-0.2);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+
+    layout->addRow("Window size (odd):", windowSpin);
+    layout->addRow("a:", aSpin);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(160);
+
+    auto triggerPreview = [timer]() {
+        timer->start();
+    };
+
+    connect(windowSpin, &QSpinBox::valueChanged, [windowSpin, triggerPreview](int value) {
+        if (value % 2 == 0) {
+            windowSpin->blockSignals(true);
+            windowSpin->setValue(value + 1);
+            windowSpin->blockSignals(false);
+        }
+        triggerPreview();
+    });
+
+    connect(aSpin, &QDoubleSpinBox::valueChanged, triggerPreview);
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, windowSpin, aSpin]() {
+        currentImage = applyNiblackBinarization(backupImage, windowSpin->value(), aSpin->value());
+        displayCurrentImage();
+    });
+
+    timer->start();
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
