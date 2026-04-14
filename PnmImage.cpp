@@ -577,7 +577,7 @@ PnmImage applyGradientBinarization(const PnmImage &img) {
             const int gy = static_cast<int>(getGrayPixelClamped(output, x, y + 1)) -
                            static_cast<int>(getGrayPixelClamped(output, x, y - 1));
             const double weight = static_cast<double>(std::max(std::abs(gx), std::abs(gy)));
-            const double intensity = static_cast<double>(getGrayPixelClamped(output, x, y));
+            const auto intensity = static_cast<double>(getGrayPixelClamped(output, x, y));
             weightedSum += weight * intensity;
             weightTotal += weight;
         }
@@ -712,7 +712,7 @@ PnmImage applyNiblackBinarization(const PnmImage &img, int windowSize, double a)
         double rowSum = 0.0;
         double rowSqSum = 0.0;
         for (int x = 1; x <= w; ++x) {
-            const double v = static_cast<double>(output.pixels[((y - 1) * w + (x - 1)) * channels]);
+            const auto v = static_cast<double>(output.pixels[((y - 1) * w + (x - 1)) * channels]);
             rowSum += v;
             rowSqSum += v * v;
             const int idx = y * (w + 1) + x;
