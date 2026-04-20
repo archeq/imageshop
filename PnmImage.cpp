@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+#include <array>
 #include <QColor>
 #include <cmath>
 #include <thread>
@@ -540,6 +541,73 @@ namespace {
         img.pixels[base + 1] = value;
         img.pixels[base + 2] = value;
     }
+
+    PnmImage toGrayscaleWorkingImage(const PnmImage &img) {
+        if (img.pixels.empty()) return img;
+        if (!isColorImage(img)) return img;
+
+        PnmImage gray;
+        gray.magicNumber = (img.magicNumber == "P6") ? "P5" : "P2";
+        gray.width = img.width;
+        gray.height = img.height;
+        gray.maxColorValue = 255;
+        gray.pixels.resize(static_cast<size_t>(gray.width) * static_cast<size_t>(gray.height));
+
+        for (size_t i = 0, j = 0; i + 2 < img.pixels.size(); i += 3, ++j) {
+            const int r = img.pixels[i];
+            const int g = img.pixels[i + 1];
+            const int b = img.pixels[i + 2];
+            const double luminance = 0.299 * static_cast<double>(r) +
+                                     0.587 * static_cast<double>(g) +
+                                     0.114 * static_cast<double>(b);
+            gray.pixels[j] = static_cast<unsigned char>(std::clamp(static_cast<int>(std::round(luminance)), 0, 255));
+        }
+
+        return gray;
+    }
+
+    PnmImage expandBinaryEdgesToOriginalFormat(const PnmImage &reference, const std::vector<unsigned char> &edges) {
+        PnmImage output;
+        output.magicNumber = reference.magicNumber;
+        output.width = reference.width;
+        output.height = reference.height;
+        output.maxColorValue = reference.maxColorValue == 0 ? 255 : reference.maxColorValue;
+
+        const bool color = isColorImage(reference);
+        if (!color) {
+            output.pixels = edges;
+            return output;
+        }
+
+        output.pixels.resize(edges.size() * 3);
+        for (size_t i = 0; i < edges.size(); ++i) {
+            const size_t base = i * 3;
+            output.pixels[base] = edges[i];
+            output.pixels[base + 1] = edges[i];
+            output.pixels[base + 2] = edges[i];
+        }
+
+        return output;
+    }
+
+    int clampThreshold(const int value) {
+        return std::clamp(value, 0, 255);
+    }
+
+    int orientationBinFromAngle(const double angleRadians) {
+        double angleDeg = angleRadians * 180.0 / M_PI;
+        if (angleDeg < 0.0) angleDeg += 180.0;
+
+        if ((0.0 <= angleDeg && angleDeg < 22.5) || (157.5 <= angleDeg && angleDeg < 180.0)) return 0;
+        if (22.5 <= angleDeg && angleDeg < 67.5) return 1;
+        if (67.5 <= angleDeg && angleDeg < 112.5) return 2;
+        return 3;
+    }
+
+    bool binsAreSimilar(const int a, const int b) {
+        const int diff = std::abs(a - b);
+        return diff <= 1 || diff >= 3;
+    }
 }
 
 PnmImage applyManualBinarization(const PnmImage &img, int threshold) {
@@ -871,6 +939,149 @@ PnmImage applyDualConvolution(const PnmImage &input, const ConvolutionMask &mask
         }
     }
     return output;
+}
+
+PnmImage applyCannyEdgeDetection(const PnmImage &input, double sigma, int highThreshold, int lowThreshold) {
+    if (input.pixels.empty()) return input;
+
+    const double safeSigma = std::max(0.5, sigma);
+    const int high = clampThreshold(highThreshold);
+    const int low = clampThreshold(lowThreshold);
+    const int strongThreshold = std::max(low, high);
+    const int weakThreshold = std::min(low, high);
+
+    const PnmImage gray = toGrayscaleWorkingImage(input);
+    if (gray.pixels.empty()) return input;
+
+    const int radius = std::max(1, static_cast<int>(std::ceil(3.0 * safeSigma)));
+    PnmImage blurred = applyConvolution(gray, getGaussianBlurMask(radius, safeSigma), EdgeMode::Repeat);
+
+    const auto [sobelX, sobelY] = getSobelMasks();
+    const PnmImage gradX = applyConvolution(blurred, sobelX, EdgeMode::Repeat);
+    const PnmImage gradY = applyConvolution(blurred, sobelY, EdgeMode::Repeat);
+
+    const int width = static_cast<int>(blurred.width);
+    const int height = static_cast<int>(blurred.height);
+    const int totalPixels = width * height;
+
+    std::vector<double> magnitude(totalPixels, 0.0);
+    std::vector<int> angleBins(totalPixels, 0);
+
+    double maxMagnitude = 0.0;
+    for (int i = 0; i < totalPixels; ++i) {
+        const auto gx = static_cast<double>(gradX.pixels[i]);
+        const auto gy = static_cast<double>(gradY.pixels[i]);
+        const double mag = std::sqrt(gx * gx + gy * gy);
+        magnitude[i] = mag;
+        angleBins[i] = orientationBinFromAngle(std::atan2(gy, gx));
+        maxMagnitude = std::max(maxMagnitude, mag);
+    }
+
+    if (maxMagnitude <= 0.0) {
+        return expandBinaryEdgesToOriginalFormat(input, std::vector<unsigned char>(totalPixels, 0));
+    }
+
+    std::vector<unsigned char> normalized(totalPixels, 0);
+    const double scale = 255.0 / maxMagnitude;
+    for (int i = 0; i < totalPixels; ++i) {
+        normalized[i] = static_cast<unsigned char>(std::clamp(static_cast<int>(std::round(magnitude[i] * scale)), 0,
+                                                              255));
+    }
+
+    std::vector<unsigned char> suppressed(totalPixels, 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int idx = y * width + x;
+            const unsigned char current = normalized[idx];
+            if (current < weakThreshold) continue;
+
+            int nx1 = x, ny1 = y, nx2 = x, ny2 = y;
+            switch (angleBins[idx]) {
+                case 0:
+                    nx1 = x - 1;
+                    ny1 = y;
+                    nx2 = x + 1;
+                    ny2 = y;
+                    break;
+                case 1:
+                    nx1 = x - 1;
+                    ny1 = y + 1;
+                    nx2 = x + 1;
+                    ny2 = y - 1;
+                    break;
+                case 2:
+                    nx1 = x;
+                    ny1 = y - 1;
+                    nx2 = x;
+                    ny2 = y + 1;
+                    break;
+                case 3:
+                default:
+                    nx1 = x - 1;
+                    ny1 = y - 1;
+                    nx2 = x + 1;
+                    ny2 = y + 1;
+                    break;
+            }
+
+            const auto sample = [&](const int sx, const int sy) -> unsigned char {
+                if (sx < 0 || sx >= width || sy < 0 || sy >= height) return 0;
+                return normalized[sy * width + sx];
+            };
+
+            const unsigned char n1 = sample(nx1, ny1);
+            const unsigned char n2 = sample(nx2, ny2);
+            if (current >= n1 && current >= n2) {
+                suppressed[idx] = current;
+            }
+        }
+    }
+
+    std::vector<unsigned char> edges(totalPixels, 0);
+    std::vector<unsigned char> visited(totalPixels, 0);
+    std::vector<int> stack;
+    stack.reserve(totalPixels);
+
+    for (int i = 0; i < totalPixels; ++i) {
+        if (suppressed[i] >= strongThreshold) {
+            stack.push_back(i);
+        }
+    }
+
+    while (!stack.empty()) {
+        const std::array<std::pair<int, int>, 8> neighbors = {
+            {
+                {-1, -1}, {0, -1}, {1, -1},
+                {-1, 0}, {1, 0},
+                {-1, 1}, {0, 1}, {1, 1}
+            }
+        };
+        const int idx = stack.back();
+        stack.pop_back();
+        if (visited[idx]) continue;
+        visited[idx] = 1;
+
+        if (suppressed[idx] < weakThreshold) continue;
+        edges[idx] = 255;
+
+        const int x = idx % width;
+        const int y = idx / width;
+
+        for (const auto &[dx, dy]: neighbors) {
+            const int nx = x + dx;
+            const int ny = y + dy;
+            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+
+            const int nIdx = ny * width + nx;
+            if (visited[nIdx]) continue;
+            if (suppressed[nIdx] < weakThreshold) continue;
+            if (!binsAreSimilar(angleBins[idx], angleBins[nIdx])) continue;
+
+            stack.push_back(nIdx);
+        }
+    }
+
+    return expandBinaryEdgesToOriginalFormat(input, edges);
 }
 
 // Mask generators

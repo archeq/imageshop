@@ -27,6 +27,7 @@
 #include <QFormLayout>
 #include <QComboBox>
 #include <QHeaderView>
+#include <cmath>
 
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
@@ -1073,47 +1074,181 @@ void MainWindow::onCustomFilter() {
 
 void MainWindow::onEdgeDetection() {
     if (currentImage.pixels.empty()) return;
-    PnmImage backupImage = currentImage;
+    const PnmImage backupImage = currentImage;
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Edge Detection");
+    dialog.setWindowTitle("Edge Detection / Canny");
     auto *layout = new QVBoxLayout(&dialog);
 
     auto *combo = new QComboBox(&dialog);
-    combo->addItems({"Sobel", "Prewitt", "Roberts", "Laplace", "LoG (Laplacian of Gaussian)"});
+    combo->addItems({"Canny", "Sobel", "Prewitt", "Roberts", "Laplace", "LoG (Laplacian of Gaussian)"});
+
+    auto *sigmaSlider = new QSlider(Qt::Horizontal, &dialog);
+    sigmaSlider->setRange(50, 300);
+    sigmaSlider->setValue(100);
+
+    auto *sigmaSpin = new QDoubleSpinBox(&dialog);
+    sigmaSpin->setRange(0.5, 3.0);
+    sigmaSpin->setSingleStep(0.1);
+    sigmaSpin->setDecimals(1);
+    sigmaSpin->setValue(1.0);
+
+    auto *highSlider = new QSlider(Qt::Horizontal, &dialog);
+    highSlider->setRange(0, 255);
+    highSlider->setValue(120);
+
+    auto *highSpin = new QSpinBox(&dialog);
+    highSpin->setRange(0, 255);
+    highSpin->setValue(120);
+
+    auto *lowSlider = new QSlider(Qt::Horizontal, &dialog);
+    lowSlider->setRange(0, 255);
+    lowSlider->setValue(60);
+
+    auto *lowSpin = new QSpinBox(&dialog);
+    lowSpin->setRange(0, 255);
+    lowSpin->setValue(60);
 
     auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 
-    layout->addWidget(new QLabel("Select Algorithm:", &dialog));
-    layout->addWidget(combo);
+    auto *algorithmLayout = new QFormLayout();
+    algorithmLayout->addRow("Algorithm:", combo);
+
+    auto *sigmaRow = new QHBoxLayout();
+    sigmaRow->addWidget(sigmaSlider);
+    sigmaRow->addWidget(sigmaSpin);
+    algorithmLayout->addRow("Canny sigma:", sigmaRow);
+
+    auto *highRow = new QHBoxLayout();
+    highRow->addWidget(highSlider);
+    highRow->addWidget(highSpin);
+    algorithmLayout->addRow("Canny T_high:", highRow);
+
+    auto *lowRow = new QHBoxLayout();
+    lowRow->addWidget(lowSlider);
+    lowRow->addWidget(lowSpin);
+    algorithmLayout->addRow("Canny T_low:", lowRow);
+
+    layout->addLayout(algorithmLayout);
     layout->addWidget(buttonBox);
 
-    auto applyFilter = [this, &backupImage, combo]() {
-        int idx = combo->currentIndex();
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(120);
+
+    auto setControlEnabled = [combo, sigmaSlider, sigmaSpin, highSlider, highSpin, lowSlider, lowSpin]() {
+        const bool isCanny = combo->currentIndex() == 0;
+        sigmaSlider->setEnabled(isCanny);
+        sigmaSpin->setEnabled(isCanny);
+        highSlider->setEnabled(isCanny);
+        highSpin->setEnabled(isCanny);
+        lowSlider->setEnabled(isCanny);
+        lowSpin->setEnabled(isCanny);
+    };
+
+    setControlEnabled();
+
+    connect(combo, &QComboBox::currentIndexChanged,
+            [combo, sigmaSlider, sigmaSpin, highSlider, highSpin, lowSlider, lowSpin, timer](int) {
+                const bool isCanny = combo->currentIndex() == 0;
+                sigmaSlider->setEnabled(isCanny);
+                sigmaSpin->setEnabled(isCanny);
+                highSlider->setEnabled(isCanny);
+                highSpin->setEnabled(isCanny);
+                lowSlider->setEnabled(isCanny);
+                lowSpin->setEnabled(isCanny);
+                timer->start();
+            });
+
+    connect(sigmaSlider, &QSlider::valueChanged, [sigmaSpin, timer](const int value) {
+        sigmaSpin->blockSignals(true);
+        sigmaSpin->setValue(static_cast<double>(value) / 100.0);
+        sigmaSpin->blockSignals(false);
+        timer->start();
+    });
+    connect(sigmaSpin, &QDoubleSpinBox::valueChanged, [sigmaSlider, timer](const double value) {
+        sigmaSlider->blockSignals(true);
+        sigmaSlider->setValue(static_cast<int>(std::round(value * 100.0)));
+        sigmaSlider->blockSignals(false);
+        timer->start();
+    });
+
+    connect(highSlider, &QSlider::valueChanged, [highSpin, lowSpin, timer](const int value) {
+        highSpin->blockSignals(true);
+        highSpin->setValue(value);
+        highSpin->blockSignals(false);
+
+        if (lowSpin->value() > value) {
+            lowSpin->blockSignals(true);
+            lowSpin->setValue(value);
+            lowSpin->blockSignals(false);
+        }
+
+        timer->start();
+    });
+    connect(highSpin, &QSpinBox::valueChanged, [highSlider, lowSpin, timer](const int value) {
+        highSlider->blockSignals(true);
+        highSlider->setValue(value);
+        highSlider->blockSignals(false);
+
+        if (lowSpin->value() > value) {
+            lowSpin->blockSignals(true);
+            lowSpin->setValue(value);
+            lowSpin->blockSignals(false);
+        }
+
+        timer->start();
+    });
+
+    connect(lowSlider, &QSlider::valueChanged, [lowSpin, highSpin, timer](const int value) {
+        lowSpin->blockSignals(true);
+        lowSpin->setValue(value);
+        lowSpin->blockSignals(false);
+
+        if (highSpin->value() < value) {
+            highSpin->blockSignals(true);
+            highSpin->setValue(value);
+            highSpin->blockSignals(false);
+        }
+
+        timer->start();
+    });
+    connect(lowSpin, &QSpinBox::valueChanged, [lowSlider, highSpin, timer](const int value) {
+        lowSlider->blockSignals(true);
+        lowSlider->setValue(value);
+        lowSlider->blockSignals(false);
+
+        if (highSpin->value() < value) {
+            highSpin->blockSignals(true);
+            highSpin->setValue(value);
+            highSpin->blockSignals(false);
+        }
+
+        timer->start();
+    });
+
+    connect(timer, &QTimer::timeout, [this, backupImage, combo, sigmaSpin, highSpin, lowSpin]() {
+        const int idx = combo->currentIndex();
         if (idx == 0) {
-            // Sobel
+            currentImage = applyCannyEdgeDetection(backupImage, sigmaSpin->value(), highSpin->value(), lowSpin->value());
+        } else if (idx == 1) {
             auto [fst, snd] = getSobelMasks();
             currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
-        } else if (idx == 1) {
-            // Prewitt
+        } else if (idx == 2) {
             auto [fst, snd] = getPrewittMasks();
             currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
-        } else if (idx == 2) {
-            // Roberts
+        } else if (idx == 3) {
             auto [fst, snd] = getRobertsMasks();
             currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
-        } else if (idx == 3) {
-            // Laplace
-            currentImage = applyConvolution(backupImage, getLaplaceMask(), EdgeMode::Repeat);
         } else if (idx == 4) {
-            // LoG
+            currentImage = applyConvolution(backupImage, getLaplaceMask(), EdgeMode::Repeat);
+        } else if (idx == 5) {
             currentImage = applyConvolution(backupImage, getLogMask(), EdgeMode::Repeat);
         }
         displayCurrentImage();
-    };
+    });
 
-    connect(combo, &QComboBox::currentIndexChanged, applyFilter);
-    applyFilter(); // Force preview for first option (Sobel)
+    timer->start();
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

@@ -111,3 +111,7 @@ PnmImage applyConvolution(const PnmImage &input, const ConvolutionMask &mask, Ed
 // Engine for directional filters (Sobel, Prewitt, Roberts) -> computes sqrt(X^2 + Y^2)
 PnmImage applyDualConvolution(const PnmImage &input, const ConvolutionMask &maskX, const ConvolutionMask &maskY,
                               EdgeMode mode = EdgeMode::Repeat);
+
+// Canny edge detection pipeline
+PnmImage applyCannyEdgeDetection(const PnmImage &input, double sigma, int highThreshold, int lowThreshold);
+
