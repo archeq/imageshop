@@ -1484,7 +1484,7 @@ void MainWindow::onHoughTransform() {
                     currentImage = applyHoughLines(backupImage, threshold, thetaDensity, drawWholeLines);
                 } else {
                     // Hough Space (Spectrum)
-                    auto gray = applyDesaturation(backupImage);
+                    const auto gray = applyDesaturation(backupImage);
                     auto edges = applyConvolution(gray, getLaplaceMask(), EdgeMode::Repeat);
                     // Threshold edges
                     for (auto &p: edges.pixels) {
