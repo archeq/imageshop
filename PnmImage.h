@@ -115,3 +115,7 @@ PnmImage applyDualConvolution(const PnmImage &input, const ConvolutionMask &mask
 // Canny edge detection pipeline
 PnmImage applyCannyEdgeDetection(const PnmImage &input, double sigma, int highThreshold, int lowThreshold);
 
+// Hough Transform for line detection
+PnmImage generateHoughSpace(const PnmImage &edgeImage, int thetaDensity);
+
+PnmImage applyHoughLines(const PnmImage &originalImage, int threshold, int thetaDensity, bool drawWholeLines);

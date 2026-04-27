@@ -86,6 +86,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     binarizeOtsuAction = new QAction("Otsu (Auto)", this);
     binarizeNiblackAction = new QAction("Niblack...", this);
 
+    houghTransformAction = new QAction("Hough Transform...", this);
+
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
     QMenu *editMenu = this->menuBar()->addMenu("Edit");
@@ -132,7 +134,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(binarizeIterativeAction);
     toolsMenu->addAction(binarizeOtsuAction);
     toolsMenu->addSeparator();
-    toolsMenu->addAction(binarizeNiblackAction);
+
+    toolsMenu->addAction(houghTransformAction);
 
     filterMenu->addAction(customFilterAction);
     filterMenu->addSeparator();
@@ -217,6 +220,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(binarizeIterativeAction, &QAction::triggered, this, &MainWindow::onBinarizeIterative);
     connect(binarizeOtsuAction, &QAction::triggered, this, &MainWindow::onBinarizeOtsu);
     connect(binarizeNiblackAction, &QAction::triggered, this, &MainWindow::onBinarizeNiblack);
+    connect(houghTransformAction, &QAction::triggered, this, &MainWindow::onHoughTransform);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -1132,6 +1136,7 @@ void MainWindow::onEdgeDetection() {
     layout->addLayout(algorithmLayout);
     layout->addWidget(buttonBox);
 
+    // Timer for real-time preview
     auto *timer = new QTimer(&dialog);
     timer->setSingleShot(true);
     timer->setInterval(120);
@@ -1230,7 +1235,8 @@ void MainWindow::onEdgeDetection() {
     connect(timer, &QTimer::timeout, [this, backupImage, combo, sigmaSpin, highSpin, lowSpin]() {
         const int idx = combo->currentIndex();
         if (idx == 0) {
-            currentImage = applyCannyEdgeDetection(backupImage, sigmaSpin->value(), highSpin->value(), lowSpin->value());
+            currentImage =
+                    applyCannyEdgeDetection(backupImage, sigmaSpin->value(), highSpin->value(), lowSpin->value());
         } else if (idx == 1) {
             auto [fst, snd] = getSobelMasks();
             currentImage = applyDualConvolution(backupImage, fst, snd, EdgeMode::Repeat);
@@ -1247,8 +1253,6 @@ void MainWindow::onEdgeDetection() {
         }
         displayCurrentImage();
     });
-
-    timer->start();
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -1377,6 +1381,7 @@ void MainWindow::onBinarizeNiblack() {
             windowSpin->blockSignals(true);
             windowSpin->setValue(value + 1);
             windowSpin->blockSignals(false);
+            return;
         }
         triggerPreview();
     });
@@ -1401,3 +1406,107 @@ void MainWindow::onBinarizeNiblack() {
         displayCurrentImage();
     }
 }
+
+void MainWindow::onHoughTransform() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Hough Transform - Line Detection");
+    dialog.resize(400, 300);
+
+    auto *mainLayout = new QFormLayout(&dialog);
+
+    // Threshold controls
+    auto *thresholdSlider = new QSlider(Qt::Horizontal, &dialog);
+    thresholdSlider->setRange(0, 500);
+    thresholdSlider->setValue(100);
+
+    auto *thresholdSpin = new QSpinBox(&dialog);
+    thresholdSpin->setRange(0, 500);
+    thresholdSpin->setValue(100);
+
+    auto *thresholdLayout = new QHBoxLayout();
+    thresholdLayout->addWidget(thresholdSlider);
+    thresholdLayout->addWidget(thresholdSpin);
+    mainLayout->addRow("Threshold:", thresholdLayout);
+
+    // Theta Density control
+    auto *thetaDensitySpin = new QSpinBox(&dialog);
+    thetaDensitySpin->setRange(1, 10);
+    thetaDensitySpin->setValue(3);
+    mainLayout->addRow("Theta Density:", thetaDensitySpin);
+
+    // Draw Whole Lines checkbox
+    auto *drawWholeLinesCheck = new QCheckBox("Draw Whole Lines", &dialog);
+    drawWholeLinesCheck->setChecked(true);
+    mainLayout->addRow("", drawWholeLinesCheck);
+
+    // Preview Mode combo
+    auto *previewModeCombo = new QComboBox(&dialog);
+    previewModeCombo->addItems({"Detected Lines (Overlay on Original)", "Hough Space (Spectrum)"});
+    mainLayout->addRow("Preview Mode:", previewModeCombo);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    mainLayout->addWidget(buttonBox);
+
+    // Sync controls
+    connect(thresholdSlider, &QSlider::valueChanged, thresholdSpin, &QSpinBox::setValue);
+    connect(thresholdSpin, &QSpinBox::valueChanged, [thresholdSlider](int value) {
+        thresholdSlider->blockSignals(true);
+        thresholdSlider->setValue(value);
+        thresholdSlider->blockSignals(false);
+    });
+
+    // Timer for real-time preview
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(200);
+
+    auto triggerPreview = [timer]() {
+        timer->start();
+    };
+
+    connect(thresholdSlider, &QSlider::valueChanged, triggerPreview);
+    connect(thetaDensitySpin, &QSpinBox::valueChanged, triggerPreview);
+    connect(drawWholeLinesCheck, &QCheckBox::toggled, triggerPreview);
+    connect(previewModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), triggerPreview);
+
+    connect(timer, &QTimer::timeout,
+            [this, &backupImage, thresholdSpin, thetaDensitySpin, drawWholeLinesCheck, previewModeCombo]() {
+                const int threshold = thresholdSpin->value();
+                const int thetaDensity = thetaDensitySpin->value();
+                const bool drawWholeLines = drawWholeLinesCheck->isChecked();
+                const int previewMode = previewModeCombo->currentIndex();
+
+                if (previewMode == 0) {
+                    // Detected Lines (Overlay on Original)
+                    currentImage = applyHoughLines(backupImage, threshold, thetaDensity, drawWholeLines);
+                } else {
+                    // Hough Space (Spectrum)
+                    auto gray = applyDesaturation(backupImage);
+                    auto edges = applyConvolution(gray, getLaplaceMask(), EdgeMode::Repeat);
+                    // Threshold edges
+                    for (auto &p: edges.pixels) {
+                        p = (p > 0) ? 255 : 0;
+                    }
+                    currentImage = generateHoughSpace(edges, thetaDensity);
+                }
+                displayCurrentImage();
+            });
+
+    // Force initial preview
+    timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+

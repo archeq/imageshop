@@ -96,6 +96,8 @@ slots: // configure slots
 
     void onBinarizeNiblack();
 
+    void onHoughTransform();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -165,4 +167,5 @@ private:
     QAction *binarizeIterativeAction;
     QAction *binarizeOtsuAction;
     QAction *binarizeNiblackAction;
+    QAction *houghTransformAction;
 };

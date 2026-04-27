@@ -1161,3 +1161,159 @@ std::pair<ConvolutionMask, ConvolutionMask> getRobertsMasks() {
     y.data = {0, 1, -1, 0};
     return {x, y};
 }
+
+// HOUGH TRANSFORM FOR LINE DETECTION
+PnmImage generateHoughSpace(const PnmImage &edgeImage, int thetaDensity) {
+    if (edgeImage.pixels.empty()) return edgeImage;
+
+    const int width = static_cast<int>(edgeImage.width);
+    const int height = static_cast<int>(edgeImage.height);
+    const double rhoMax = std::sqrt(width * width + height * height);
+    const int thetaSize = 180 * thetaDensity;
+    const int rhoSize = static_cast<int>(2 * rhoMax) + 1;
+
+    // Create accumulator array (initialized to zero)
+    std::vector<int> accumulator(thetaSize * rhoSize, 0);
+    int maxAccum = 1;
+
+    // Iterate through pixels and accumulate
+    const int channels = (edgeImage.magicNumber == "P3" || edgeImage.magicNumber == "P6") ? 3 : 1;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int pixelIdx = (y * width + x) * channels;
+            if (edgeImage.pixels[pixelIdx] > 0) {
+                // Iterate through theta
+                for (int k = 0; k < thetaSize; ++k) {
+                    const double theta = (k * M_PI) / (thetaDensity * 180.0);
+                    const double rho = x * std::cos(theta) + y * std::sin(theta);
+                    const int rhoIdx = static_cast<int>(std::round(rho)) + static_cast<int>(rhoMax);
+
+                    if (rhoIdx >= 0 && rhoIdx < rhoSize) {
+                        const int accumIdx = k * rhoSize + rhoIdx;
+                        accumulator[accumIdx]++;
+                        maxAccum = std::max(maxAccum, accumulator[accumIdx]);
+                    }
+                }
+            }
+        }
+    }
+
+    // Normalize accumulator to [0, 255] and return as PnmImage
+    PnmImage houghSpace;
+    houghSpace.magicNumber = "P5";
+    houghSpace.width = thetaSize;
+    houghSpace.height = rhoSize;
+    houghSpace.maxColorValue = 255;
+    houghSpace.pixels.resize(thetaSize * rhoSize);
+
+    if (maxAccum <= 1) maxAccum = 1;
+    for (int i = 0; i < thetaSize * rhoSize; ++i) {
+        houghSpace.pixels[i] = static_cast<unsigned char>(
+            std::clamp(static_cast<int>(255.0 * accumulator[i] / maxAccum), 0, 255)
+        );
+    }
+
+    return houghSpace;
+}
+
+PnmImage applyHoughLines(const PnmImage &originalImage, const int threshold, const int thetaDensity,
+                         const bool drawWholeLines) {
+    if (originalImage.pixels.empty()) return originalImage;
+
+    // Grayscale
+    const auto gray = applyDesaturation(originalImage);
+
+    // Edge Detection (Laplace with threshold)
+    auto edges = applyConvolution(gray, getLaplaceMask(), EdgeMode::Repeat);
+
+    // Threshold edges: values > 0 become edges
+    for (auto &p: edges.pixels) {
+        p = (p > 0) ? 255 : 0;
+    }
+
+    // Generate Hough space (raw, not normalized)
+    const int width = static_cast<int>(originalImage.width);
+    const int height = static_cast<int>(originalImage.height);
+    const double rhoMax = std::sqrt(width * width + height * height);
+    const int thetaSize = 180 * thetaDensity;
+    const int rhoSize = static_cast<int>(2 * rhoMax) + 1;
+
+    std::vector<int> accumulator(thetaSize * rhoSize, 0);
+
+    const int channels = (edges.magicNumber == "P3" || edges.magicNumber == "P6") ? 3 : 1;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int pixelIdx = (y * width + x) * channels;
+            if (edges.pixels[pixelIdx] > 0) {
+                for (int k = 0; k < thetaSize; ++k) {
+                    const double theta = (k * M_PI) / (thetaDensity * 180.0);
+                    const double rho = x * std::cos(theta) + y * std::sin(theta);
+                    const int rhoIdx = static_cast<int>(std::round(rho)) + static_cast<int>(rhoMax);
+
+                    if (rhoIdx >= 0 && rhoIdx < rhoSize) {
+                        accumulator[k * rhoSize + rhoIdx]++;
+                    }
+                }
+            }
+        }
+    }
+
+    // Create output image
+    PnmImage output = originalImage;
+    const bool isColor = (output.magicNumber == "P3" || output.magicNumber == "P6");
+    const int outputChannels = isColor ? 3 : 1;
+
+    // Drawing logic
+    auto drawPixel = [&](const int px, const int py, const bool isEdgePixel) {
+        if (px < 0 || px >= width || py < 0 || py >= height) return;
+
+        if (!drawWholeLines && !isEdgePixel) return; // Skip if not an edge and drawWholeLines is false
+
+        const size_t idx = (py * width + px) * outputChannels;
+        if (isColor) {
+            // RED for color images
+            output.pixels[idx] = 255; // R
+            output.pixels[idx + 1] = 0; // G
+            output.pixels[idx + 2] = 0; // B
+        } else {
+            // WHITE for grayscale
+            output.pixels[idx] = 255;
+        }
+    };
+
+    // Process accumulator for detected lines
+    for (int k = 0; k < thetaSize; ++k) {
+        for (int rhoIdx = 0; rhoIdx < rhoSize; ++rhoIdx) {
+            if (accumulator[k * rhoSize + rhoIdx] > threshold) {
+                const double theta = (k * M_PI) / (thetaDensity * 180.0);
+                const double rho = rhoIdx - rhoMax;
+
+                // Draw the line on the output image
+                if (std::abs(std::sin(theta)) > 0.1) {
+                    // Iterate x and compute y
+                    for (int x = 0; x < width; ++x) {
+                        const double y_float = (rho - x * std::cos(theta)) / std::sin(theta);
+                        const int y = static_cast<int>(std::round(y_float));
+
+                        // Check if the pixel is an edge
+                        const bool isEdgePixel = (y >= 0 && y < height && edges.pixels[(y * width + x) * channels] > 0);
+                        drawPixel(x, y, isEdgePixel);
+                    }
+                } else {
+                    // Iterate y for steep/vertical lines
+                    for (int y = 0; y < height; ++y) {
+                        const double x_float = (rho - y * std::sin(theta)) / std::cos(theta);
+                        const int x = static_cast<int>(std::round(x_float));
+
+                        // Check if the pixel is an edge
+                        const bool isEdgePixel = (x >= 0 && x < width && edges.pixels[(y * width + x) * channels] > 0);
+                        drawPixel(x, y, isEdgePixel);
+                    }
+                }
+            }
+        }
+    }
+
+    return output;
+}
+
