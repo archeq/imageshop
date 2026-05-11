@@ -225,6 +225,8 @@ PnmImage applyNegative(const PnmImage &input) {
 }
 
 
+// Harris corner detector implementation moved to after helper functions to ensure helpers are visible
+
 PnmImage applyDesaturation(const PnmImage &input) {
     PnmImage output = input;
 
@@ -608,6 +610,202 @@ namespace {
         const int diff = std::abs(a - b);
         return diff <= 1 || diff >= 3;
     }
+
+    std::vector<double> convolveGrayToDouble(const PnmImage &img, const ConvolutionMask &mask, const EdgeMode mode) {
+        const int width = static_cast<int>(img.width);
+        const int height = static_cast<int>(img.height);
+        std::vector<double> output(static_cast<size_t>(width) * static_cast<size_t>(height), 0.0);
+
+        const int cx = mask.width / 2;
+        const int cy = mask.height / 2;
+
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                double acc = 0.0;
+                for (int my = 0; my < mask.height; ++my) {
+                    for (int mx = 0; mx < mask.width; ++mx) {
+                        int sx = x + mx - cx;
+                        int sy = y + my - cy;
+                        if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
+                            if (mode == EdgeMode::Null) {
+                                continue;
+                            }
+                            if (mode == EdgeMode::Repeat) {
+                                sx = std::clamp(sx, 0, width - 1);
+                                sy = std::clamp(sy, 0, height - 1);
+                            } else {
+                                sx = (sx % width + width) % width;
+                                sy = (sy % height + height) % height;
+                            }
+                        }
+                        const size_t idx = static_cast<size_t>(sy) * static_cast<size_t>(width) + static_cast<size_t>(
+                                               sx);
+                        acc += static_cast<double>(img.pixels[idx]) * mask.get(mx, my);
+                    }
+                }
+                output[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = acc;
+            }
+        }
+
+        return output;
+    }
+
+    ConvolutionMask getRawGaussianMask(const int radius, const double sigma) {
+        const int size = 2 * radius + 1;
+        ConvolutionMask mask(size, size);
+        const int cx = radius;
+        const int cy = radius;
+
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                const auto distanceSq = static_cast<double>((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                mask.at(x, y) = std::exp(-distanceSq / (2.0 * sigma * sigma));
+            }
+        }
+
+        return mask;
+    }
+}
+
+PnmImage applyHarrisCornerDetector(const PnmImage &input,
+                                   double sigma,
+                                   double sigma_weight,
+                                   double k_param,
+                                   double threshold) {
+    if (input.pixels.empty()) return input;
+
+    if (sigma <= 0.0) sigma = 1.0;
+    if (sigma_weight <= 0.0) sigma_weight = 0.76;
+
+    // 1. Grayscale
+    const PnmImage gray = toGrayscaleWorkingImage(input);
+    if (gray.pixels.empty()) return input;
+
+    // 2. Pre-blur with fixed sigma = 1.6 and 3x3 mask (radius=1)
+    const std::vector<double> preblur = convolveGrayToDouble(gray, getRawGaussianMask(1, 1.6), EdgeMode::Repeat);
+
+    // 3. Gradients via Sobel
+    const auto [sobelX, sobelY] = getSobelMasks();
+    std::vector<double> gradX(preblur.size(), 0.0);
+    std::vector<double> gradY(preblur.size(), 0.0);
+
+    const int width = static_cast<int>(gray.width);
+    const int height = static_cast<int>(gray.height);
+    const int total = width * height;
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            double accX = 0.0;
+            double accY = 0.0;
+            for (int my = 0; my < sobelX.height; ++my) {
+                for (int mx = 0; mx < sobelX.width; ++mx) {
+                    int sx = x + mx - sobelX.width / 2;
+                    int sy = y + my - sobelX.height / 2;
+                    if (sx < 0 || sx >= width || sy < 0 || sy >= height) {
+                        sx = std::clamp(sx, 0, width - 1);
+                        sy = std::clamp(sy, 0, height - 1);
+                    }
+                    const size_t idx = static_cast<size_t>(sy) * static_cast<size_t>(width) + static_cast<size_t>(sx);
+                    const double pixel = preblur[idx];
+                    accX += pixel * sobelX.get(mx, my);
+                    accY += pixel * sobelY.get(mx, my);
+                }
+            }
+            const size_t idx = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x);
+            gradX[idx] = accX;
+            gradY[idx] = accY;
+        }
+    }
+
+    // derivative products
+    std::vector<double> Ixx(total, 0.0), Iyy(total, 0.0), Ixy(total, 0.0);
+    for (int i = 0; i < total; ++i) {
+        const double gx = gradX[static_cast<size_t>(i)];
+        const double gy = gradY[static_cast<size_t>(i)];
+        Ixx[static_cast<size_t>(i)] = gx * gx;
+        Iyy[static_cast<size_t>(i)] = gy * gy;
+        Ixy[static_cast<size_t>(i)] = gx * gy;
+    }
+
+    // Gaussian window (3x3) with provided sigma
+    const ConvolutionMask window = getRawGaussianMask(1, sigma);
+
+    std::vector<double> cornerCandidates(total, 0.0);
+
+    // Step 3 & 4: compute structure tensor sums and Harris response
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            double Sxx = 0.0, Syy = 0.0, Sxy = 0.0;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int sx = std::clamp(x + dx, 0, width - 1);
+                    const int sy = std::clamp(y + dy, 0, height - 1);
+                    const int idx = sy * width + sx;
+                    const double w = window.get(dx + 1, dy + 1) / sigma_weight;
+                    Sxx += Ixx[idx] * w;
+                    Syy += Iyy[idx] * w;
+                    Sxy += Ixy[idx] * w;
+                }
+            }
+
+            const double det = Sxx * Syy - Sxy * Sxy;
+            const double trace = Sxx + Syy;
+            const double r = det - k_param * trace * trace;
+            const int idx = y * width + x;
+            if (r > threshold) cornerCandidates[idx] = r;
+            else cornerCandidates[idx] = 0.0;
+        }
+    }
+
+    // Step 5: Iterative non-maximum suppression
+    std::vector<double> suppressed(total, 0.0);
+    bool search = true;
+    while (search) {
+        search = false;
+        std::ranges::fill(suppressed, 0.0);
+
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const int idx = y * width + x;
+                const double val = cornerCandidates[idx];
+                if (val <= 0.0) continue;
+
+                bool isMax = true;
+                for (int dy = -1; dy <= 1 && isMax; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if (dx == 0 && dy == 0) continue;
+                        const int nx = std::clamp(x + dx, 0, width - 1);
+                        const int ny = std::clamp(y + dy, 0, height - 1);
+                        const int nidx = ny * width + nx;
+                        if (cornerCandidates[nidx] > val) {
+                            // only strictly greater neighbor suppresses the point
+                            isMax = false;
+                            break;
+                        }
+                    }
+                }
+
+                if (isMax) {
+                    suppressed[idx] = val;
+                } else {
+                    // there is at least one neighbor bigger or equal -> mark for another pass
+                    search = true;
+                    suppressed[idx] = 0.0;
+                }
+            }
+        }
+
+        // copy back
+        cornerCandidates = suppressed;
+    }
+
+    // Step 6: Final thresholding -> binary map
+    std::vector<unsigned char> edges(total, 0);
+    for (int i = 0; i < total; ++i) {
+        if (cornerCandidates[i] > 0.0) edges[i] = 255;
+    }
+
+    return expandBinaryEdgesToOriginalFormat(input, edges);
 }
 
 PnmImage applyManualBinarization(const PnmImage &img, int threshold) {

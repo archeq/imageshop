@@ -87,6 +87,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     binarizeNiblackAction = new QAction("Niblack...", this);
 
     houghTransformAction = new QAction("Hough Transform...", this);
+    harrisCornerAction = new QAction("Harris Corner Detection...", this);
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -136,6 +137,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addSeparator();
 
     toolsMenu->addAction(houghTransformAction);
+    toolsMenu->addAction(harrisCornerAction);
 
     filterMenu->addAction(customFilterAction);
     filterMenu->addSeparator();
@@ -221,6 +223,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(binarizeOtsuAction, &QAction::triggered, this, &MainWindow::onBinarizeOtsu);
     connect(binarizeNiblackAction, &QAction::triggered, this, &MainWindow::onBinarizeNiblack);
     connect(houghTransformAction, &QAction::triggered, this, &MainWindow::onHoughTransform);
+    connect(harrisCornerAction, &QAction::triggered, this, &MainWindow::onHarrisCorner);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -1496,6 +1499,80 @@ void MainWindow::onHoughTransform() {
             });
 
     // Force initial preview
+    timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onHarrisCorner() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Harris Corner Detection");
+    dialog.resize(360, 220);
+
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *sigmaSpin = new QDoubleSpinBox(&dialog);
+    sigmaSpin->setRange(0.1, 10.0);
+    sigmaSpin->setSingleStep(0.1);
+    sigmaSpin->setValue(1.0);
+
+    auto *sigmaWeightSpin = new QDoubleSpinBox(&dialog);
+    sigmaWeightSpin->setRange(0.01, 10.0);
+    sigmaWeightSpin->setSingleStep(0.01);
+    sigmaWeightSpin->setValue(0.76);
+
+    auto *kSpin = new QDoubleSpinBox(&dialog);
+    kSpin->setRange(0.001, 0.5);
+    kSpin->setSingleStep(0.001);
+    kSpin->setDecimals(3);
+    kSpin->setValue(0.05);
+
+    auto *thresholdSpin = new QDoubleSpinBox(&dialog);
+    thresholdSpin->setRange(0.0, 1e12);
+    thresholdSpin->setDecimals(0);
+    thresholdSpin->setSingleStep(1000000.0);
+    thresholdSpin->setValue(30000000.0);
+
+    layout->addRow("Sigma (window):", sigmaSpin);
+    layout->addRow("Sigma weight:", sigmaWeightSpin);
+    layout->addRow("k parameter:", kSpin);
+    layout->addRow("Threshold:", thresholdSpin);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(160);
+
+    auto trigger = [timer]() { timer->start(); };
+
+    connect(sigmaSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), trigger);
+    connect(sigmaWeightSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), trigger);
+    connect(kSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), trigger);
+    connect(thresholdSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), trigger);
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, sigmaSpin, sigmaWeightSpin, kSpin, thresholdSpin]() {
+        currentImage = applyHarrisCornerDetector(backupImage,
+                                                 sigmaSpin->value(),
+                                                 sigmaWeightSpin->value(),
+                                                 kSpin->value(),
+                                                 thresholdSpin->value());
+        displayCurrentImage();
+    });
+
     timer->start();
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

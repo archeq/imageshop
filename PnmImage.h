@@ -119,3 +119,11 @@ PnmImage applyCannyEdgeDetection(const PnmImage &input, double sigma, int highTh
 PnmImage generateHoughSpace(const PnmImage &edgeImage, int thetaDensity);
 
 PnmImage applyHoughLines(const PnmImage &originalImage, int threshold, int thetaDensity, bool drawWholeLines);
+
+// Harris corner detector
+PnmImage applyHarrisCornerDetector(const PnmImage &input,
+                                   double sigma = 1.0,
+                                   double sigma_weight = 0.76,
+                                   double k_param = 0.05,
+                                   double threshold = 30000000.0);
+

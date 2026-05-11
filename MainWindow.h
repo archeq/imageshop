@@ -98,6 +98,8 @@ slots: // configure slots
 
     void onHoughTransform();
 
+    void onHarrisCorner();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -168,4 +170,5 @@ private:
     QAction *binarizeOtsuAction;
     QAction *binarizeNiblackAction;
     QAction *houghTransformAction;
+    QAction *harrisCornerAction;
 };
