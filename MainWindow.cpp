@@ -88,6 +88,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     houghTransformAction = new QAction("Hough Transform...", this);
     harrisCornerAction = new QAction("Harris Corner Detection...", this);
+    watershedAction = new QAction("Watershed Segmentation...", this);
 
     // Menu setup
     QMenu *fileMenu = this->menuBar()->addMenu("File");
@@ -138,6 +139,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
 
     toolsMenu->addAction(houghTransformAction);
     toolsMenu->addAction(harrisCornerAction);
+    toolsMenu->addAction(watershedAction);
 
     filterMenu->addAction(customFilterAction);
     filterMenu->addSeparator();
@@ -224,6 +226,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(binarizeNiblackAction, &QAction::triggered, this, &MainWindow::onBinarizeNiblack);
     connect(houghTransformAction, &QAction::triggered, this, &MainWindow::onHoughTransform);
     connect(harrisCornerAction, &QAction::triggered, this, &MainWindow::onHarrisCorner);
+    connect(watershedAction, &QAction::triggered, this, &MainWindow::onWatershed);
 }
 
 void MainWindow::onLoadButtonClicked() {
@@ -1574,6 +1577,49 @@ void MainWindow::onHarrisCorner() {
     });
 
     timer->start();
+
+    connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() == QDialog::Accepted) {
+        imageHistory.push_back(backupImage);
+        redoHistory.clear();
+    } else {
+        currentImage = backupImage;
+        displayCurrentImage();
+    }
+}
+
+void MainWindow::onWatershed() {
+    if (currentImage.pixels.empty()) return;
+    PnmImage backupImage = currentImage;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Watershed Segmentation");
+    auto *layout = new QFormLayout(&dialog);
+
+    auto *sigmaSpin = new QDoubleSpinBox(&dialog);
+    sigmaSpin->setRange(0.1, 10.0);
+    sigmaSpin->setSingleStep(0.1);
+    sigmaSpin->setValue(1.0);
+
+    layout->addRow("Gaussian sigma:", sigmaSpin);
+
+    auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttonBox);
+
+    auto *timer = new QTimer(&dialog);
+    timer->setSingleShot(true);
+    timer->setInterval(200);
+
+    connect(sigmaSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), [timer](double) { timer->start(); });
+
+    connect(timer, &QTimer::timeout, [this, &backupImage, sigmaSpin]() {
+        currentImage = applyWatershed(backupImage, sigmaSpin->value());
+        displayCurrentImage();
+    });
+
+    timer->start(); // initial preview
 
     connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);

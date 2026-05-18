@@ -100,6 +100,8 @@ slots: // configure slots
 
     void onHarrisCorner();
 
+    void onWatershed();
+
 private:
     // Declaring widgets as private members of the MainWindow class
     // (pointers)
@@ -171,4 +173,5 @@ private:
     QAction *binarizeNiblackAction;
     QAction *houghTransformAction;
     QAction *harrisCornerAction;
+    QAction *watershedAction;
 };

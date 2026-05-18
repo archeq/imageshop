@@ -10,6 +10,11 @@
 #include <QColor>
 #include <cmath>
 #include <thread>
+#include <queue>
+#include <unordered_map>
+#include <random>
+#include <functional>
+#include <limits>
 
 
 void skipComments(std::ifstream &file) {
@@ -1515,3 +1520,140 @@ PnmImage applyHoughLines(const PnmImage &originalImage, const int threshold, con
     return output;
 }
 
+// Simple Vincent-Soille style watershed.
+PnmImage applyWatershed(const PnmImage &input, double blurSigma) {
+    if (input.pixels.empty()) return input;
+
+    // 1) Grayscale
+    PnmImage gray = toGrayscaleWorkingImage(input);
+    if (gray.pixels.empty()) return input;
+
+    // 2) Blur to reduce over-segmentation
+    const double safeSigma = std::max(0.1, blurSigma);
+    const int radius = std::max(1, static_cast<int>(std::ceil(3.0 * safeSigma)));
+    PnmImage blurred = applyConvolution(gray, getGaussianBlurMask(radius, safeSigma), EdgeMode::Repeat);
+
+    // 3) Gradient magnitude (used as height map)
+    const auto [sobelX, sobelY] = getSobelMasks();
+    PnmImage grad = applyDualConvolution(blurred, sobelX, sobelY, EdgeMode::Repeat);
+
+    const int width = static_cast<int>(grad.width);
+    const int height = static_cast<int>(grad.height);
+    const int total = width * height;
+
+    // flatten gradient values
+    std::vector<unsigned char> value(total);
+    for (int i = 0; i < total; ++i) value[i] = grad.pixels[i];
+
+    // labels: 0 = unlabeled, >0 region id, -1 watershed
+    constexpr int WATERSHED = -1;
+    std::vector<int> labels(total, 0);
+
+    // find local minima as seeds
+    auto idx = [&](int x, int y) { return y * width + x; };
+    std::vector<int> dx = {-1, 0, 1, -1, 1, -1, 0, 1};
+    std::vector<int> dy = {-1, -1, -1, 0, 0, 1, 1, 1};
+
+    int currentLabel = 0;
+    // priority queue of (level, index) - min-heap
+    using Pair = std::pair<int, int>;
+    std::priority_queue<Pair, std::vector<Pair>, std::greater<> > pq;
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const int i = idx(x, y);
+            bool isMin = true;
+            for (int k = 0; k < 8; ++k) {
+                const int nx = x + dx[k];
+                const int ny = y + dy[k];
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                const int ni = idx(nx, ny);
+                if (value[ni] < value[i]) {
+                    isMin = false;
+                    break;
+                }
+            }
+            if (isMin) {
+                ++currentLabel;
+                labels[i] = currentLabel;
+                pq.emplace(static_cast<int>(value[i]), i);
+            }
+        }
+    }
+
+    // If no minima found, return a simple grayscale copy as color
+    if (currentLabel == 0) {
+        PnmImage out = expandBinaryEdgesToOriginalFormat(input, gray.pixels);
+        out.magicNumber = (input.magicNumber == "P6") ? "P6" : "P3";
+        return out;
+    }
+
+    // propagate labels by increasing gradient value
+    while (!pq.empty()) {
+        auto [level, p] = pq.top();
+        pq.pop();
+        const int px = p % width;
+        const int py = p / width;
+
+        for (int k = 0; k < 8; ++k) {
+            const int nx = px + dx[k];
+            const int ny = py + dy[k];
+            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+            const int ni = idx(nx, ny);
+            if (labels[ni] == 0) {
+                // assign same label and push neighbor
+                labels[ni] = labels[p];
+                pq.emplace(static_cast<int>(value[ni]), ni);
+            } else if (labels[ni] != labels[p] && labels[p] != WATERSHED) {
+                // boundary between regions
+                labels[p] = WATERSHED;
+            }
+        }
+    }
+
+    // Create colored output (P6)
+    PnmImage output;
+    output.magicNumber = "P6";
+    output.width = static_cast<unsigned int>(width);
+    output.height = static_cast<unsigned int>(height);
+    output.maxColorValue = 255;
+    output.pixels.resize(static_cast<size_t>(total) * 3);
+
+    // map region id to color
+    std::unordered_map<int, std::array<unsigned char, 3> > colorMap;
+    std::mt19937 rng(123456);
+    std::uniform_int_distribution<int> dist(64, 255); // avoid very dark colors
+
+    for (int i = 0; i < total; ++i) {
+        const int lab = labels[i];
+        const size_t base = static_cast<size_t>(i) * 3;
+        if (lab == WATERSHED) {
+            // watershed lines -> black
+            output.pixels[base] = 0;
+            output.pixels[base + 1] = 0;
+            output.pixels[base + 2] = 0;
+        } else if (lab <= 0) {
+            // unlabeled -> use grayscale value
+            const auto v = static_cast<unsigned char>(value[i]);
+            output.pixels[base] = v;
+            output.pixels[base + 1] = v;
+            output.pixels[base + 2] = v;
+        } else {
+            auto it = colorMap.find(lab);
+            if (it == colorMap.end()) {
+                std::array<unsigned char, 3> c = {
+                    static_cast<unsigned char>(dist(rng)),
+                    static_cast<unsigned char>(dist(rng)),
+                    static_cast<unsigned char>(dist(rng))
+                };
+                colorMap.emplace(lab, c);
+                it = colorMap.find(lab);
+            }
+            output.pixels[base] = it->second[0];
+            output.pixels[base + 1] = it->second[1];
+            output.pixels[base + 2] = it->second[2];
+        }
+    }
+
+    return output;
+}

@@ -127,3 +127,6 @@ PnmImage applyHarrisCornerDetector(const PnmImage &input,
                                    double k_param = 0.05,
                                    double threshold = 30000000.0);
 
+// Watershed segmentation (Vincent-Soille style) - returns colored labeled image (P6)
+PnmImage applyWatershed(const PnmImage &input, double blurSigma);
+
