@@ -30,6 +30,46 @@
 #include <cmath>
 
 
+namespace {
+    bool showMorphologyDialog(QWidget *parent, const QString &title, int &radius, MorphologyShape &shape) {
+        QDialog dialog(parent);
+        dialog.setWindowTitle(title);
+
+        auto *layout = new QFormLayout(&dialog);
+
+        auto *sizeSpin = new QSpinBox(&dialog);
+        sizeSpin->setRange(3, 31);
+        sizeSpin->setSingleStep(2);
+        sizeSpin->setValue(std::max(3, 2 * radius + 1));
+
+        auto *shapeCombo = new QComboBox(&dialog);
+        shapeCombo->addItems({"Square", "Cross"});
+
+        layout->addRow("Structuring element size (odd):", sizeSpin);
+        layout->addRow("Shape:", shapeCombo);
+
+        auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        layout->addWidget(buttonBox);
+
+        connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+        if (dialog.exec() != QDialog::Accepted) {
+            return false;
+        }
+
+        int size = sizeSpin->value();
+        if (size % 2 == 0) {
+            size += (size >= sizeSpin->maximum()) ? -1 : 1;
+        }
+
+        radius = std::max(1, size / 2);
+        shape = (shapeCombo->currentIndex() == 0) ? MorphologyShape::Square : MorphologyShape::Cross;
+        return true;
+    }
+}
+
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     // Window setup
     this->setWindowTitle("ImageShop");
@@ -86,6 +126,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     binarizeOtsuAction = new QAction("Otsu (Auto)", this);
     binarizeNiblackAction = new QAction("Niblack...", this);
 
+    erodeAction = new QAction("Erode...", this);
+    dilateAction = new QAction("Dilate...", this);
+    hitAndMissAction = new QAction("Hit-and-Miss", this);
+    thickenAction = new QAction("Thicken", this);
+    thinAction = new QAction("Thin", this);
+
     houghTransformAction = new QAction("Hough Transform...", this);
     harrisCornerAction = new QAction("Harris Corner Detection...", this);
     watershedAction = new QAction("Watershed Segmentation...", this);
@@ -135,6 +181,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsMenu->addAction(binarizeGradientAction);
     toolsMenu->addAction(binarizeIterativeAction);
     toolsMenu->addAction(binarizeOtsuAction);
+    toolsMenu->addSeparator();
+
+    QMenu *morphologyMenu = toolsMenu->addMenu("Morphology");
+    morphologyMenu->addAction(erodeAction);
+    morphologyMenu->addAction(dilateAction);
+    morphologyMenu->addSeparator();
+    morphologyMenu->addAction(hitAndMissAction);
+    morphologyMenu->addAction(thickenAction);
+    morphologyMenu->addAction(thinAction);
     toolsMenu->addSeparator();
 
     toolsMenu->addAction(houghTransformAction);
@@ -224,6 +279,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(binarizeIterativeAction, &QAction::triggered, this, &MainWindow::onBinarizeIterative);
     connect(binarizeOtsuAction, &QAction::triggered, this, &MainWindow::onBinarizeOtsu);
     connect(binarizeNiblackAction, &QAction::triggered, this, &MainWindow::onBinarizeNiblack);
+    connect(erodeAction, &QAction::triggered, this, &MainWindow::onErode);
+    connect(dilateAction, &QAction::triggered, this, &MainWindow::onDilate);
+    connect(hitAndMissAction, &QAction::triggered, this, &MainWindow::onHitAndMiss);
+    connect(thickenAction, &QAction::triggered, this, &MainWindow::onThicken);
+    connect(thinAction, &QAction::triggered, this, &MainWindow::onThin);
     connect(houghTransformAction, &QAction::triggered, this, &MainWindow::onHoughTransform);
     connect(harrisCornerAction, &QAction::triggered, this, &MainWindow::onHarrisCorner);
     connect(watershedAction, &QAction::triggered, this, &MainWindow::onWatershed);
@@ -1411,6 +1471,58 @@ void MainWindow::onBinarizeNiblack() {
         currentImage = backupImage;
         displayCurrentImage();
     }
+}
+
+void MainWindow::onErode() {
+    if (currentImage.pixels.empty()) return;
+
+    const PnmImage backupImage = currentImage;
+    int radius = 1;
+    MorphologyShape shape = MorphologyShape::Square;
+
+    if (!showMorphologyDialog(this, "Erosion", radius, shape)) return;
+
+    saveImageState();
+    currentImage = applyErosion(backupImage, radius, shape);
+    displayCurrentImage();
+}
+
+void MainWindow::onDilate() {
+    if (currentImage.pixels.empty()) return;
+
+    const PnmImage backupImage = currentImage;
+    int radius = 1;
+    MorphologyShape shape = MorphologyShape::Square;
+
+    if (!showMorphologyDialog(this, "Dilation", radius, shape)) return;
+
+    saveImageState();
+    currentImage = applyDilation(backupImage, radius, shape);
+    displayCurrentImage();
+}
+
+void MainWindow::onHitAndMiss() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyHitAndMiss(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onThicken() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyThickening(currentImage);
+    displayCurrentImage();
+}
+
+void MainWindow::onThin() {
+    if (currentImage.pixels.empty()) return;
+
+    saveImageState();
+    currentImage = applyThinning(currentImage);
+    displayCurrentImage();
 }
 
 void MainWindow::onHoughTransform() {

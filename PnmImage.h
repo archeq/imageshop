@@ -7,6 +7,7 @@
 
 #include <vector>
 #include <string>
+#include <utility>
 
 // image structure
 struct PnmImage {
@@ -55,6 +56,25 @@ PnmImage applyIterativeBinarization(const PnmImage &img);
 PnmImage applyOtsuBinarization(const PnmImage &img);
 
 PnmImage applyNiblackBinarization(const PnmImage &img, int windowSize, double a);
+
+enum class MorphologyShape {
+    Square,
+    Cross
+};
+
+PnmImage applyErosion(const PnmImage &input, int radius);
+
+PnmImage applyErosion(const PnmImage &input, int radius, MorphologyShape shape);
+
+PnmImage applyDilation(const PnmImage &input, int radius);
+
+PnmImage applyDilation(const PnmImage &input, int radius, MorphologyShape shape);
+
+PnmImage applyHitAndMiss(const PnmImage &input);
+
+PnmImage applyThickening(const PnmImage &input);
+
+PnmImage applyThinning(const PnmImage &input);
 
 // --- CONVOLUTION FILTERS ---
 

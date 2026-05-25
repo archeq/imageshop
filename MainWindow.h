@@ -96,6 +96,16 @@ slots: // configure slots
 
     void onBinarizeNiblack();
 
+    void onErode();
+
+    void onDilate();
+
+    void onHitAndMiss();
+
+    void onThicken();
+
+    void onThin();
+
     void onHoughTransform();
 
     void onHarrisCorner();
@@ -171,6 +181,11 @@ private:
     QAction *binarizeIterativeAction;
     QAction *binarizeOtsuAction;
     QAction *binarizeNiblackAction;
+    QAction *erodeAction;
+    QAction *dilateAction;
+    QAction *hitAndMissAction;
+    QAction *thickenAction;
+    QAction *thinAction;
     QAction *houghTransformAction;
     QAction *harrisCornerAction;
     QAction *watershedAction;

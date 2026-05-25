@@ -18,7 +18,7 @@ This project was developed as part of the **Image Processing** (*Przetwarzanie O
 - Spatial filtering (convolution, blurring, sharpening)
 - Edge detection (Sobel, Prewitt, Canny)
 - Histogram analysis and equalization
-- Morphological operations
+- Morphological operations (erosion, dilation, hit-and-miss, thinning, thickening)
 
 ## License
 

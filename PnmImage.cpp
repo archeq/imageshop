@@ -14,7 +14,6 @@
 #include <unordered_map>
 #include <random>
 #include <functional>
-#include <limits>
 
 
 void skipComments(std::ifstream &file) {
@@ -1026,6 +1025,310 @@ PnmImage applyNiblackBinarization(const PnmImage &img, int windowSize, double a)
     return result;
 }
 
+namespace {
+    constexpr unsigned char MORPH_BLACK = 0;
+    constexpr unsigned char MORPH_WHITE = 255;
+    constexpr int MORPH_DONT_CARE = 2;
+
+    using MorphMask = std::array<std::array < int, 3>
+    ,
+    3
+    >;
+
+    PnmImage prepareForMorphology(const PnmImage &img) {
+        PnmImage working = toGrayscaleWorkingImage(img);
+        if (working.pixels.empty()) return working;
+
+        working.maxColorValue = 255;
+        return working;
+    }
+
+    PnmImage prepareBinaryMorphology(const PnmImage &img) {
+        PnmImage working = prepareForMorphology(img);
+        if (working.pixels.empty()) return working;
+
+        for (auto &pixel: working.pixels) {
+            pixel = (pixel < 128) ? MORPH_BLACK : MORPH_WHITE;
+        }
+
+        return working;
+    }
+
+    unsigned char getBinaryPixelClamped(const PnmImage &img, int x, int y) {
+        const int width = static_cast<int>(img.width);
+        const int height = static_cast<int>(img.height);
+        if (width <= 0 || height <= 0 || img.pixels.empty()) return MORPH_BLACK;
+
+        x = std::clamp(x, 0, width - 1);
+        y = std::clamp(y, 0, height - 1);
+
+        const int channels = imageChannels(img);
+        return img.pixels[(y * width + x) * channels];
+    }
+
+    PnmImage cloneBinaryLike(const PnmImage &reference) {
+        PnmImage output = reference;
+        output.maxColorValue = 255;
+        return output;
+    }
+
+    MorphMask rotateMask90(const MorphMask &mask) {
+        MorphMask rotated{};
+        for (int y = 0; y < 3; ++y) {
+            for (int x = 0; x < 3; ++x) {
+                rotated[x][2 - y] = mask[y][x];
+            }
+        }
+        return rotated;
+    }
+
+    bool matchesMaskAt(const PnmImage &img, const int x, const int y, const MorphMask &mask) {
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                const int requirement = mask[dy + 1][dx + 1];
+                if (requirement == MORPH_DONT_CARE) continue;
+
+                const unsigned char pixel = getBinaryPixelClamped(img, x + dx, y + dy);
+                if (requirement == 1) {
+                    if (pixel != MORPH_WHITE) return false;
+                } else {
+                    if (pixel != MORPH_BLACK) return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    std::vector<MorphMask> getHitAndMissMasks() {
+        return {
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_BLACK, MORPH_DONT_CARE},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_DONT_CARE, MORPH_BLACK},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_BLACK, MORPH_DONT_CARE},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_DONT_CARE, MORPH_BLACK}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_BLACK, MORPH_DONT_CARE, MORPH_DONT_CARE},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_BLACK, MORPH_BLACK, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_BLACK, MORPH_DONT_CARE},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_BLACK}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_DONT_CARE},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_BLACK, MORPH_BLACK, MORPH_BLACK}
+                }
+            },
+            MorphMask{
+                {
+                    {MORPH_DONT_CARE, MORPH_WHITE, MORPH_BLACK},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_DONT_CARE},
+                    {MORPH_BLACK, MORPH_WHITE, MORPH_DONT_CARE}
+                }
+            }
+        };
+    }
+
+    std::vector<MorphMask> getThinningMasks() {
+        constexpr MorphMask base1{
+            {
+                {MORPH_DONT_CARE, MORPH_DONT_CARE, MORPH_DONT_CARE},
+                {MORPH_BLACK, MORPH_WHITE, MORPH_BLACK},
+                {MORPH_WHITE, MORPH_WHITE, MORPH_WHITE}
+            }
+        };
+        constexpr MorphMask base2{
+            {
+                {MORPH_BLACK, MORPH_DONT_CARE, MORPH_DONT_CARE},
+                {MORPH_WHITE, MORPH_WHITE, MORPH_DONT_CARE},
+                {MORPH_WHITE, MORPH_WHITE, MORPH_DONT_CARE}
+            }
+        };
+
+        const MorphMask base1r1 = rotateMask90(base1);
+        const MorphMask base1r2 = rotateMask90(base1r1);
+        const MorphMask base1r3 = rotateMask90(base1r2);
+        const MorphMask base2r1 = rotateMask90(base2);
+        const MorphMask base2r2 = rotateMask90(base2r1);
+        const MorphMask base2r3 = rotateMask90(base2r2);
+
+        return {base1, base1r1, base1r2, base1r3, base2, base2r1, base2r2, base2r3};
+    }
+
+    void complementBinaryImage(PnmImage &img) {
+        for (auto &pixel: img.pixels) {
+            pixel = static_cast<unsigned char>(MORPH_WHITE - pixel);
+        }
+    }
+
+    bool isInsideCross(const int dx, const int dy) {
+        return dx == 0 || dy == 0;
+    }
+}
+
+PnmImage applyErosion(const PnmImage &input, int radius) {
+    return applyErosion(input, radius, MorphologyShape::Square);
+}
+
+PnmImage applyErosion(const PnmImage &input, int radius, MorphologyShape shape) {
+    PnmImage working = prepareForMorphology(input);
+    if (working.pixels.empty()) return working;
+
+    radius = std::max(1, radius);
+    const int width = static_cast<int>(working.width);
+    const int height = static_cast<int>(working.height);
+    PnmImage output = working;
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            unsigned char minimum = MORPH_WHITE;
+            for (int dy = -radius; dy <= radius; ++dy) {
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    if (shape == MorphologyShape::Cross && !isInsideCross(dx, dy)) continue;
+                    minimum = std::min(minimum, getBinaryPixelClamped(working, x + dx, y + dy));
+                }
+            }
+            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = minimum;
+        }
+    }
+
+    return output;
+}
+
+PnmImage applyDilation(const PnmImage &input, int radius) {
+    return applyDilation(input, radius, MorphologyShape::Square);
+}
+
+PnmImage applyDilation(const PnmImage &input, int radius, MorphologyShape shape) {
+    PnmImage working = prepareForMorphology(input);
+    if (working.pixels.empty()) return working;
+
+    radius = std::max(1, radius);
+    const int width = static_cast<int>(working.width);
+    const int height = static_cast<int>(working.height);
+    PnmImage output = working;
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            unsigned char maximum = MORPH_BLACK;
+            for (int dy = -radius; dy <= radius; ++dy) {
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    if (shape == MorphologyShape::Cross && !isInsideCross(dx, dy)) continue;
+                    maximum = std::max(maximum, getBinaryPixelClamped(working, x + dx, y + dy));
+                }
+            }
+            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = maximum;
+        }
+    }
+
+    return output;
+}
+
+PnmImage applyHitAndMiss(const PnmImage &input) {
+    PnmImage working = prepareBinaryMorphology(input);
+    if (working.pixels.empty()) return working;
+
+    const auto masks = getHitAndMissMasks();
+    PnmImage output = cloneBinaryLike(working);
+    const int width = static_cast<int>(working.width);
+    const int height = static_cast<int>(working.height);
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            bool hit = false;
+            for (const auto &mask: masks) {
+                if (matchesMaskAt(working, x, y, mask)) {
+                    hit = true;
+                    break;
+                }
+            }
+            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] =
+                    hit ? MORPH_WHITE : MORPH_BLACK;
+        }
+    }
+
+    return output;
+}
+
+PnmImage applyThinning(const PnmImage &input) {
+    PnmImage working = prepareBinaryMorphology(input);
+    if (working.pixels.empty()) return working;
+
+    const auto masks = getThinningMasks();
+    constexpr int maxIterations = 256;
+
+    for (int iteration = 0; iteration < maxIterations; ++iteration) {
+        bool changed = false;
+        for (const auto &mask: masks) {
+            PnmImage step = cloneBinaryLike(working);
+            const int width = static_cast<int>(working.width);
+            const int height = static_cast<int>(working.height);
+
+            for (int y = 0; y < height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    if (!matchesMaskAt(working, x, y, mask)) continue;
+                    step.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] =
+                            MORPH_BLACK;
+                }
+            }
+
+            for (size_t i = 0; i < working.pixels.size(); ++i) {
+                if (step.pixels[i] != working.pixels[i]) {
+                    changed = true;
+                    working.pixels[i] = step.pixels[i];
+                }
+            }
+        }
+
+        if (!changed) break;
+    }
+
+    return working;
+}
+
+PnmImage applyThickening(const PnmImage &input) {
+    PnmImage working = prepareBinaryMorphology(input);
+    if (working.pixels.empty()) return working;
+
+    complementBinaryImage(working);
+    working = applyThinning(working);
+    complementBinaryImage(working);
+
+    return working;
+}
+
 // --- SAFE PIXEL ACCESS (BORDER HANDLING) ---
 double getPixelSafe(const PnmImage &img, int x, int y, const int c, const int channels, const EdgeMode mode) {
     const int width = static_cast<int>(img.width);
@@ -1621,7 +1924,7 @@ PnmImage applyWatershed(const PnmImage &input, double blurSigma) {
 
     // map region id to color
     std::unordered_map<int, std::array<unsigned char, 3> > colorMap;
-    std::mt19937 rng(123456);
+    std::mt19937 rng(std::random_device{}());
     std::uniform_int_distribution<int> dist(64, 255); // avoid very dark colors
 
     for (int i = 0; i < total; ++i) {
