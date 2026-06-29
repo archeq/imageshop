@@ -1198,135 +1198,129 @@ namespace {
     }
 }
 
-PnmImage applyErosion(const PnmImage &input, int radius) {
-    return applyErosion(input, radius, MorphologyShape::Square);
-}
 
-PnmImage applyErosion(const PnmImage &input, int radius, MorphologyShape shape) {
-    PnmImage working = prepareForMorphology(input);
-    if (working.pixels.empty()) return working;
+PnmImage alinaMorphology(const PnmImage &input, int operation) {
+    PnmImage grayImg = toGrayscaleWorkingImage(input);
+    if (grayImg.pixels.empty()) return grayImg;
+    int width = static_cast<int>(grayImg.width);
+    int height = static_cast<int>(grayImg.height);
+    PnmImage result = cloneBinaryLike(grayImg);
+    for (size_t i = 0; i < result.pixels.size(); ++i) result.pixels[i] = 0;
 
-    radius = std::max(1, radius);
-    const int width = static_cast<int>(working.width);
-    const int height = static_cast<int>(working.height);
-    PnmImage output = working;
+    std::vector<int> mask;
+    if (operation == 0 || operation == 1) {
+        mask = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    } else {
+        mask = {-1, -1, -1, 0, 1, 0, 1, 1, 1}; // some hit and miss mask
+    }
 
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            unsigned char minimum = MORPH_WHITE;
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    if (shape == MorphologyShape::Cross && !isInsideCross(dx, dy)) continue;
-                    minimum = std::min(minimum, getBinaryPixelClamped(working, x + dx, y + dy));
+    for (int y = 1; y < height - 1; ++y) {
+        for (int x = 1; x < width - 1; ++x) {
+            int prevLine[3] = {
+                grayImg.pixels[(y - 1) * width + x - 1], grayImg.pixels[(y - 1) * width + x],
+                grayImg.pixels[(y - 1) * width + x + 1]
+            };
+            int currLine[3] = {
+                grayImg.pixels[y * width + x - 1], grayImg.pixels[y * width + x], grayImg.pixels[y * width + x + 1]
+            };
+            int nextLine[3] = {
+                grayImg.pixels[(y + 1) * width + x - 1], grayImg.pixels[(y + 1) * width + x],
+                grayImg.pixels[(y + 1) * width + x + 1]
+            };
+
+            int neighbors[9] = {
+                prevLine[0], prevLine[1], prevLine[2],
+                currLine[0], currLine[1], currLine[2],
+                nextLine[0], nextLine[1], nextLine[2]
+            };
+
+            bool hit = false;
+            if (operation == 0) {
+                // dilation
+                hit = false;
+                for (int i = 0; i < 9; ++i) {
+                    if (mask[i] == 1 && neighbors[i] > 128) {
+                        hit = true;
+                        break;
+                    }
+                }
+                result.pixels[y * width + x] = hit ? 255 : 0;
+            } else if (operation == 1) {
+                // erosion
+                hit = true;
+                for (int i = 0; i < 9; ++i) {
+                    if (mask[i] == 1 && neighbors[i] <= 128) {
+                        hit = false;
+                        break;
+                    }
+                }
+                result.pixels[y * width + x] = hit ? 255 : 0;
+            } else {
+                hit = true;
+                for (int i = 0; i < 9; ++i) {
+                    if (mask[i] == 1 && neighbors[i] <= 128) {
+                        hit = false;
+                        break;
+                    }
+                    if (mask[i] == -1 && neighbors[i] > 128) {
+                        hit = false;
+                        break;
+                    }
+                }
+
+                if (operation == 2) {
+                    // hit-and-miss
+                    result.pixels[y * width + x] = hit ? 255 : 0;
+                } else if (operation == 3) {
+                    // thickening
+                    result.pixels[y * width + x] = (currLine[1] > 128 || hit) ? 255 : 0;
+                } else if (operation == 4) {
+                    // thinning
+                    result.pixels[y * width + x] = (currLine[1] > 128 && !hit) ? 255 : 0;
                 }
             }
-            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = minimum;
         }
     }
 
-    return output;
-}
-
-PnmImage applyDilation(const PnmImage &input, int radius) {
-    return applyDilation(input, radius, MorphologyShape::Square);
-}
-
-PnmImage applyDilation(const PnmImage &input, int radius, MorphologyShape shape) {
-    PnmImage working = prepareForMorphology(input);
-    if (working.pixels.empty()) return working;
-
-    radius = std::max(1, radius);
-    const int width = static_cast<int>(working.width);
-    const int height = static_cast<int>(working.height);
-    PnmImage output = working;
-
+    // border management
+    for (int x = 0; x < width; ++x) {
+        result.pixels[x] = grayImg.pixels[x] > 128 ? 255 : 0;
+        result.pixels[(height - 1) * width + x] = grayImg.pixels[(height - 1) * width + x] > 128 ? 255 : 0;
+    }
     for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            unsigned char maximum = MORPH_BLACK;
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    if (shape == MorphologyShape::Cross && !isInsideCross(dx, dy)) continue;
-                    maximum = std::max(maximum, getBinaryPixelClamped(working, x + dx, y + dy));
-                }
-            }
-            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] = maximum;
-        }
+        result.pixels[y * width] = grayImg.pixels[y * width] > 128 ? 255 : 0;
+        result.pixels[y * width + width - 1] = grayImg.pixels[y * width + width - 1] > 128 ? 255 : 0;
     }
 
-    return output;
+    return result;
+}
+
+PnmImage applyErosion(const PnmImage &input, int /*radius*/) {
+    return alinaMorphology(input, 1);
+}
+
+PnmImage applyErosion(const PnmImage &input, int /*radius*/, MorphologyShape /*shape*/) {
+    return alinaMorphology(input, 1);
+}
+
+PnmImage applyDilation(const PnmImage &input, int /*radius*/) {
+    return alinaMorphology(input, 0);
+}
+
+PnmImage applyDilation(const PnmImage &input, int /*radius*/, MorphologyShape /*shape*/) {
+    return alinaMorphology(input, 0);
 }
 
 PnmImage applyHitAndMiss(const PnmImage &input) {
-    PnmImage working = prepareBinaryMorphology(input);
-    if (working.pixels.empty()) return working;
-
-    const auto masks = getHitAndMissMasks();
-    PnmImage output = cloneBinaryLike(working);
-    const int width = static_cast<int>(working.width);
-    const int height = static_cast<int>(working.height);
-
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            bool hit = false;
-            for (const auto &mask: masks) {
-                if (matchesMaskAt(working, x, y, mask)) {
-                    hit = true;
-                    break;
-                }
-            }
-            output.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] =
-                    hit ? MORPH_WHITE : MORPH_BLACK;
-        }
-    }
-
-    return output;
+    return alinaMorphology(input, 2);
 }
 
 PnmImage applyThinning(const PnmImage &input) {
-    PnmImage working = prepareBinaryMorphology(input);
-    if (working.pixels.empty()) return working;
-
-    const auto masks = getThinningMasks();
-    constexpr int maxIterations = 256;
-
-    for (int iteration = 0; iteration < maxIterations; ++iteration) {
-        bool changed = false;
-        for (const auto &mask: masks) {
-            PnmImage step = cloneBinaryLike(working);
-            const int width = static_cast<int>(working.width);
-            const int height = static_cast<int>(working.height);
-
-            for (int y = 0; y < height; ++y) {
-                for (int x = 0; x < width; ++x) {
-                    if (!matchesMaskAt(working, x, y, mask)) continue;
-                    step.pixels[static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x)] =
-                            MORPH_BLACK;
-                }
-            }
-
-            for (size_t i = 0; i < working.pixels.size(); ++i) {
-                if (step.pixels[i] != working.pixels[i]) {
-                    changed = true;
-                    working.pixels[i] = step.pixels[i];
-                }
-            }
-        }
-
-        if (!changed) break;
-    }
-
-    return working;
+    return alinaMorphology(input, 4);
 }
 
 PnmImage applyThickening(const PnmImage &input) {
-    PnmImage working = prepareBinaryMorphology(input);
-    if (working.pixels.empty()) return working;
-
-    complementBinaryImage(working);
-    working = applyThinning(working);
-    complementBinaryImage(working);
-
-    return working;
+    return alinaMorphology(input, 3);
 }
 
 // --- SAFE PIXEL ACCESS (BORDER HANDLING) ---
@@ -1827,134 +1821,166 @@ PnmImage applyHoughLines(const PnmImage &originalImage, const int threshold, con
 PnmImage applyWatershed(const PnmImage &input, double blurSigma) {
     if (input.pixels.empty()) return input;
 
-    // 1) Grayscale
-    PnmImage gray = toGrayscaleWorkingImage(input);
-    if (gray.pixels.empty()) return input;
+    const int INIT = -1;
+    const int MASK = -2;
+    const int WSHED = 0;
+    const int FICTITIOUS = -1;
 
-    // 2) Blur to reduce over-segmentation
-    const double safeSigma = std::max(0.1, blurSigma);
-    const int radius = std::max(1, static_cast<int>(std::ceil(3.0 * safeSigma)));
-    PnmImage blurred = applyConvolution(gray, getGaussianBlurMask(radius, safeSigma), EdgeMode::Repeat);
+    PnmImage grayImg = toGrayscaleWorkingImage(input);
+    int width = static_cast<int>(grayImg.width);
+    int height = static_cast<int>(grayImg.height);
+    int numPixels = width * height;
 
-    // 3) Gradient magnitude (used as height map)
-    const auto [sobelX, sobelY] = getSobelMasks();
-    PnmImage grad = applyDualConvolution(blurred, sobelX, sobelY, EdgeMode::Repeat);
+    std::vector<int> lab(numPixels, INIT);
+    std::vector<int> dist(numPixels, 0);
 
-    const int width = static_cast<int>(grad.width);
-    const int height = static_cast<int>(grad.height);
-    const int total = width * height;
-
-    // flatten gradient values
-    std::vector<unsigned char> value(total);
-    for (int i = 0; i < total; ++i) value[i] = grad.pixels[i];
-
-    // labels: 0 = unlabeled, >0 region id, -1 watershed
-    constexpr int WATERSHED = -1;
-    std::vector<int> labels(total, 0);
-
-    // find local minima as seeds
-    auto idx = [&](int x, int y) { return y * width + x; };
-    std::vector<int> dx = {-1, 0, 1, -1, 1, -1, 0, 1};
-    std::vector<int> dy = {-1, -1, -1, 0, 0, 1, 1, 1};
-
-    int currentLabel = 0;
-    // priority queue of (level, index) - min-heap
-    using Pair = std::pair<int, int>;
-    std::priority_queue<Pair, std::vector<Pair>, std::greater<> > pq;
-
+    std::vector<std::vector<int> > pixels_at_level(256);
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
-            const int i = idx(x, y);
-            bool isMin = true;
-            for (int k = 0; k < 8; ++k) {
-                const int nx = x + dx[k];
-                const int ny = y + dy[k];
-                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-                const int ni = idx(nx, ny);
-                if (value[ni] < value[i]) {
-                    isMin = false;
-                    break;
+            int p = y * width + x;
+            int v = grayImg.pixels[p];
+            pixels_at_level[v].push_back(p);
+        }
+    }
+
+    int curlab = 0;
+    std::queue<int> fifo;
+    int dx[] = {-1, 0, 1, -1, 1, -1, 0, 1};
+    int dy[] = {-1, -1, -1, 0, 0, 1, 1, 1};
+
+    for (int h = 0; h < 256; ++h) {
+        if (pixels_at_level[h].empty()) continue;
+
+        for (int p: pixels_at_level[h]) {
+            lab[p] = MASK;
+            int px = p % width;
+            int py = p / width;
+            bool has_labeled_neighbor = false;
+            for (int i = 0; i < 8; ++i) {
+                int nx = px + dx[i];
+                int ny = py + dy[i];
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                    int q = ny * width + nx;
+                    if (lab[q] > 0 || lab[q] == WSHED) {
+                        has_labeled_neighbor = true;
+                        break;
+                    }
                 }
             }
-            if (isMin) {
-                ++currentLabel;
-                labels[i] = currentLabel;
-                pq.emplace(static_cast<int>(value[i]), i);
+            if (has_labeled_neighbor) {
+                dist[p] = 1;
+                fifo.push(p);
+            }
+        }
+
+        int curdist = 1;
+        fifo.push(FICTITIOUS);
+
+        while (true) {
+            int p = fifo.front();
+            fifo.pop();
+
+            if (p == FICTITIOUS) {
+                if (fifo.empty()) {
+                    break;
+                } else {
+                    fifo.push(FICTITIOUS);
+                    curdist++;
+                    p = fifo.front();
+                    fifo.pop();
+                }
+            }
+
+            int px = p % width;
+            int py = p / width;
+            for (int i = 0; i < 8; ++i) {
+                int nx = px + dx[i];
+                int ny = py + dy[i];
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                    int q = ny * width + nx;
+                    if (dist[q] < curdist && (lab[q] > 0 || lab[q] == WSHED)) {
+                        if (lab[q] > 0) {
+                            if (lab[p] == MASK || lab[p] == WSHED) {
+                                lab[p] = lab[q];
+                            } else if (lab[p] != lab[q]) {
+                                lab[p] = WSHED;
+                            }
+                        } else if (lab[p] == MASK) {
+                            lab[p] = WSHED;
+                        }
+                    } else if (lab[q] == MASK && dist[q] == 0) {
+                        dist[q] = curdist + 1;
+                        fifo.push(q);
+                    }
+                }
+            }
+        }
+
+        for (int p: pixels_at_level[h]) {
+            dist[p] = 0;
+            if (lab[p] == MASK) {
+                curlab++;
+                fifo.push(p);
+                lab[p] = curlab;
+                while (!fifo.empty()) {
+                    int q = fifo.front();
+                    fifo.pop();
+                    int qx = q % width;
+                    int qy = q / width;
+                    for (int i = 0; i < 8; ++i) {
+                        int nx = qx + dx[i];
+                        int ny = qy + dy[i];
+                        if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                            int r = ny * width + nx;
+                            if (lab[r] == MASK) {
+                                fifo.push(r);
+                                lab[r] = curlab;
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    // If no minima found, return a simple grayscale copy as color
-    if (currentLabel == 0) {
-        PnmImage out = expandBinaryEdgesToOriginalFormat(input, gray.pixels);
-        out.magicNumber = (input.magicNumber == "P6") ? "P6" : "P3";
-        return out;
-    }
-
-    // propagate labels by increasing gradient value
-    while (!pq.empty()) {
-        auto [level, p] = pq.top();
-        pq.pop();
-        const int px = p % width;
-        const int py = p / width;
-
-        for (int k = 0; k < 8; ++k) {
-            const int nx = px + dx[k];
-            const int ny = py + dy[k];
-            if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-            const int ni = idx(nx, ny);
-            if (labels[ni] == 0) {
-                // assign same label and push neighbor
-                labels[ni] = labels[p];
-                pq.emplace(static_cast<int>(value[ni]), ni);
-            } else if (labels[ni] != labels[p] && labels[p] != WATERSHED) {
-                // boundary between regions
-                labels[p] = WATERSHED;
-            }
-        }
-    }
-
-    // Create colored output (P6)
     PnmImage output;
     output.magicNumber = "P6";
     output.width = static_cast<unsigned int>(width);
     output.height = static_cast<unsigned int>(height);
     output.maxColorValue = 255;
-    output.pixels.resize(static_cast<size_t>(total) * 3);
+    output.pixels.resize(static_cast<size_t>(numPixels) * 3);
 
-    // map region id to color
-    std::unordered_map<int, std::array<unsigned char, 3> > colorMap;
-    std::mt19937 rng(std::random_device{}());
-    std::uniform_int_distribution<int> dist(64, 255); // avoid very dark colors
+    std::vector<std::array<unsigned char, 3> > colors(curlab + 1);
+    colors[WSHED] = {0, 0, 0};
+    std::mt19937 rng(42);
+    std::uniform_int_distribution<int> dist_c(50, 255);
 
-    for (int i = 0; i < total; ++i) {
-        const int lab = labels[i];
-        const size_t base = static_cast<size_t>(i) * 3;
-        if (lab == WATERSHED) {
-            // watershed lines -> black
-            output.pixels[base] = 0;
-            output.pixels[base + 1] = 0;
-            output.pixels[base + 2] = 0;
-        } else if (lab <= 0) {
-            // unlabeled -> use grayscale value
-            const auto v = static_cast<unsigned char>(value[i]);
-            output.pixels[base] = v;
-            output.pixels[base + 1] = v;
-            output.pixels[base + 2] = v;
-        } else {
-            auto it = colorMap.find(lab);
-            if (it == colorMap.end()) {
-                std::array<unsigned char, 3> c = {
-                    static_cast<unsigned char>(dist(rng)),
-                    static_cast<unsigned char>(dist(rng)),
-                    static_cast<unsigned char>(dist(rng))
-                };
-                colorMap.emplace(lab, c);
-                it = colorMap.find(lab);
+    for (int i = 1; i <= curlab; ++i) {
+        colors[i] = {
+            static_cast<unsigned char>(dist_c(rng)),
+            static_cast<unsigned char>(dist_c(rng)),
+            static_cast<unsigned char>(dist_c(rng))
+        };
+    }
+
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            int p = y * width + x;
+            int l = lab[p];
+            size_t base = p * 3;
+            if (l == WSHED) {
+                output.pixels[base] = colors[WSHED][0];
+                output.pixels[base+1] = colors[WSHED][1];
+                output.pixels[base+2] = colors[WSHED][2];
+            } else if (l > 0) {
+                output.pixels[base] = colors[l][0];
+                output.pixels[base+1] = colors[l][1];
+                output.pixels[base+2] = colors[l][2];
+            } else {
+                output.pixels[base] = 255;
+                output.pixels[base+1] = 255;
+                output.pixels[base+2] = 255;
             }
-            output.pixels[base] = it->second[0];
-            output.pixels[base + 1] = it->second[1];
-            output.pixels[base + 2] = it->second[2];
         }
     }
 
