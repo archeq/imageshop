@@ -1827,8 +1827,15 @@ PnmImage applyWatershed(const PnmImage &input, double blurSigma) {
     const int FICTITIOUS = -1;
 
     PnmImage grayImg = toGrayscaleWorkingImage(input);
-    int width = static_cast<int>(grayImg.width);
-    int height = static_cast<int>(grayImg.height);
+    PnmImage workingImg = grayImg;
+    if (blurSigma > 0.0) {
+        const double safeSigma = std::max(0.1, blurSigma);
+        const int radius = std::max(1, static_cast<int>(std::ceil(3.0 * safeSigma)));
+        workingImg = applyConvolution(grayImg, getGaussianBlurMask(radius, safeSigma), EdgeMode::Repeat);
+    }
+
+    int width = static_cast<int>(workingImg.width);
+    int height = static_cast<int>(workingImg.height);
     int numPixels = width * height;
 
     std::vector<int> lab(numPixels, INIT);
@@ -1838,7 +1845,7 @@ PnmImage applyWatershed(const PnmImage &input, double blurSigma) {
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             int p = y * width + x;
-            int v = grayImg.pixels[p];
+            int v = workingImg.pixels[p];
             pixels_at_level[v].push_back(p);
         }
     }
